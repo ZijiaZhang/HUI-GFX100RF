@@ -2,7 +2,7 @@
 
 为 FUJIFILM GFX100RF 1.14 设计的拍照取景界面和触控菜单，交互参考 Hasselblad User Interface。短按 Q 进入控制屏，点数值调节曝光，向左滑进入主菜单。界面默认英文，可跟随机身切换为简体中文。
 
-**v0.1.0-beta.2 内测**　[生成与试用说明](Usage.md) · [版本说明](release/beta.2.md) · [权利与来源](NOTICE.md)
+**v0.1.0-beta.2 预发布版**　[下载生成包](https://github.com/ZijiaZhang/HUI-GFX100RF/releases/tag/v0.1.0-beta.2) · [生成与试用说明](Usage.md) · [版本说明](release/beta.2.md) · [权利与来源](NOTICE.md)
 
 生成包提供 HUI 界面资源、源码和本机构建脚本。用户自行准备原厂 DAT，电脑离线生成并校验 SD 文件。项目与富士、哈苏无隶属关系。实验版本尚未完成真机验证，使用前请备份数据。
 

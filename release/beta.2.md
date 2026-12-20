@@ -1,6 +1,6 @@
 # HUI for GFX100RF · v0.1.0-beta.2
 
-适用于 GFX100RF 原厂 1.14 的内部测试版。请下载 Windows WSL x64 生成包和 SHA256SUMS.txt，解压后阅读 Usage.md。
+本预发布版仅适用于 GFX100RF 原厂 1.14。请下载 `HUI-GFX100RF-v0.1.0-beta.2-Windows-WSL-x64.zip` 和 `SHA256SUMS.txt`，核对摘要并解压后阅读 `Usage.md`。
 
 - 用固定版本 Noto Sans SC 生成中英文字形，修正部分取景数字和图标的轮廓重叠。
 - 首次运行 PrepareTool.cmd 在本机编译固定版本的 FujiMod 工具。随后用 MakeCard.cmd 和自己取得的原厂 DAT 离线生成两份文件。

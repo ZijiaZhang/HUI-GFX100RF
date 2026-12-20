@@ -1,4 +1,4 @@
-# HUI · GFX100RF 1.14 内测说明
+# HUI · GFX100RF 1.14 使用说明
 
 **v0.1.0-beta.2 · Windows x64 + WSL Ubuntu 24.04**
 
@@ -6,7 +6,7 @@
 
 ## 在电脑上生成
 
-1. 下载本次内测的 `HUI-GFX100RF-v0.1.0-beta.2-Windows-WSL-x64.zip` 和 `SHA256SUMS.txt`。在 PowerShell 中用 `Get-FileHash .\HUI-GFX100RF-v0.1.0-beta.2-Windows-WSL-x64.zip` 核对摘要。完整解压到电脑本地的新目录。GitHub 自动生成的源码 ZIP 不含预构建的界面资源。
+1. 从 [beta.2 发布页](https://github.com/ZijiaZhang/HUI-GFX100RF/releases/tag/v0.1.0-beta.2) 下载 `HUI-GFX100RF-v0.1.0-beta.2-Windows-WSL-x64.zip` 和 `SHA256SUMS.txt`。在 PowerShell 中用 `Get-FileHash .\HUI-GFX100RF-v0.1.0-beta.2-Windows-WSL-x64.zip` 核对摘要。完整解压到电脑本地的新目录。GitHub 自动生成的源码 ZIP 不含预构建的界面资源。
 2. 用 `wsl.exe -l -v` 确认已安装 `Ubuntu-24.04`。在 Ubuntu 终端准备构建依赖。需要 [rustup](https://rustup.rs/) 管理的 Rust 工具链。
 
    ```bash
@@ -33,4 +33,4 @@
 3. 检查半按快门时的图标、水平仪两轴和对焦提示。用测试卡试拍，检查存储、重启保存和间隔拍摄。出现写入错误或界面异常时停止测试并记录操作步骤。
 4. 待写卡结束，正常关机后取出测试卡，换回日常存储卡正常开机。取卡不会撤销已保存的机身设置，按备份恢复。
 
-详见[权利与来源](NOTICE.md)。本版仅供授权范围内的内部测试，请勿转发原厂更新包或生成的启动文件。
+请在授权范围内使用，详见[权利与来源](NOTICE.md)。请勿转发原厂更新包或生成的启动文件。
