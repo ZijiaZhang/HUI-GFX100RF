@@ -1,17 +1,17 @@
 # HUI · GFX100RF 1.14 使用说明
 
-**v0.1.0-beta.3 预发布版 · Windows x64 + WSL Ubuntu 24.04**
+**v0.1.0-beta.4 预发布版 · Windows x64 + WSL Ubuntu 24.04**
 
-beta.3 已在 GFX100RF 1.14 真机上试用。仅适用于已安装原厂 **1.14** 的机身。测试可能造成数据丢失、相机无法启动或设备损坏。请先备份照片和机身设置，使用单独的空白测试卡，保持电量充足。
+仅适用于已安装原厂 **1.14** 的 GFX100RF。测试可能造成数据丢失、相机无法启动或设备损坏。请先备份照片和机身设置，使用单独的空白测试卡，保持电量充足。
 
-**已使用 beta.2**　将新版解压到新目录，保留旧版以便回退。原有 WSL 工具可用时，完成第 1 步后可直接从第 4 步继续。可以复用同一份原厂 DAT。请勿将旧版的 `SD` 目录复制到新版目录。
+**从 beta.2 或 beta.3 更新**　将新版解压到新目录，保留旧版以便回退。原有 WSL 工具可用时，完成第 1 步后可直接从第 4 步继续。可以复用同一份原厂 DAT。请勿将旧版的 `SD` 目录复制到新版目录。
 
 ## 在电脑上生成
 
-1. 从 [beta.3 发布页](https://github.com/ZijiaZhang/HUI-GFX100RF/releases/tag/v0.1.0-beta.3) 下载 `HUI-GFX100RF-v0.1.0-beta.3-Windows-WSL-x64.zip` 和 `SHA256SUMS.txt`。在下载目录打开 PowerShell，运行以下命令。确认两行摘要一致后，将 ZIP 完整解压到电脑本地的新目录。GitHub 自动生成的源码 ZIP 不含预构建的界面资源。
+1. 从 [beta.4 发布页](https://github.com/ZijiaZhang/HUI-GFX100RF/releases/tag/v0.1.0-beta.4) 下载 `HUI-GFX100RF-v0.1.0-beta.4-Windows-WSL-x64.zip` 和 `SHA256SUMS.txt`。在下载目录打开 PowerShell，运行以下命令。确认两行摘要一致后，将 ZIP 完整解压到电脑本地的新目录。GitHub 自动生成的源码 ZIP 不含预构建的界面资源。
 
    ```powershell
-   (Get-FileHash -Algorithm SHA256 -LiteralPath '.\HUI-GFX100RF-v0.1.0-beta.3-Windows-WSL-x64.zip').Hash.ToLowerInvariant()
+   (Get-FileHash -Algorithm SHA256 -LiteralPath '.\HUI-GFX100RF-v0.1.0-beta.4-Windows-WSL-x64.zip').Hash.ToLowerInvariant()
    Get-Content -LiteralPath '.\SHA256SUMS.txt'
    ```
 
@@ -29,22 +29,24 @@ beta.3 已在 GFX100RF 1.14 真机上试用。仅适用于已安装原厂 **1.14
 
 ## 写卡与启动
 
-使用 beta.3 发布包时，核对两份输出与下表一致。使用开发测试包时，请改用随包的 [profile.json](native/card/live/profile.json) 核对摘要。把 `SD` 目录中的两个文件一起复制到 FAT32 测试卡根目录。更新旧卡前先备份旧文件，再同时替换两份文件。不要混用不同版本，也不要把 DAT 或整个 `SD` 目录复制到卡上。
+核对两个文件的 SHA-256 与下表一致。若测试卡上的两个文件都已匹配，无需重新写卡。否则，先备份旧文件，再把 `SD` 目录中的两个文件一起复制到 FAT32 测试卡根目录。不要混用不同版本，也不要把 DAT 或整个 `SD` 目录复制到卡上。
 
-| 文件 | 字节 | SHA-256（beta.3） |
+| 文件 | 字节 | SHA-256（beta.4） |
 | --- | ---: | --- |
-| `ffboot.bin` | 115953664 | `c85424203cd2a42068f78a1d74dc6efc476d076f92329b9d5abd3dd1ca76e4cd` |
-| `marble_init.bin` | 174592 | `eaf9ec1e664353cf23f36ffa5b6da323256a4b6143f0444c40163dac156e8e75` |
+| `ffboot.bin` | 115953664 | `a058659a7e8ac72413999c6a473b081f19a3a4e2de9b01b4322e504e01a99f84` |
+| `marble_init.bin` | 174592 | `c14ec8d0f44b8c4417e645f89dbb98806c719c25b3cf8d2a1a4f5cedae615b1e` |
 
 1. 安全弹出测试卡。相机关机时将卡插入 **卡槽 1**，切到照片模式。无需进入固件升级界面。
 2. 同时按住**后指令拨盘**和 **AEL/AFL** 开机，进入取景后松开。按键组合参考[原有实机记录](https://github.com/openfugaku/openfugaku-tools/pull/623)。
 3. 短按 **Q**，看到大号光圈和快门数值即已进入 HUI 控制屏。点右下角 **MENU** 或向左滑进入主菜单。
 
+## 调节快门速度
+
+点 Q 控制屏右侧的快门数值，或从主菜单进入 **曝光 → 快门**（Exposure → Shutter Speed）。左右滑动刻度，在 AUTO 与固定速度之间切换。松手即可应用，点左上角箭头返回原来的页面。
+
+已在 GFX100RF 1.14 真机上确认，切入和退出 AUTO 后均停留在快门速度调节页。
+
 ## 对焦与选择
-
-**beta.3 已知问题**　真机上把快门速度切到 AUTO 时，可能会返回取景。短按 Q 可重新打开控制屏并核对快门设置。
-
-**开发版复测**　进入快门速度调节页，在 AUTO 和 1/60 秒之间来回切换。两次切换后应停留在快门速度页，固定 ISO 档位应保持不变。点左上角返回，应回到进入时的控制屏或曝光菜单。
 
 | 操作 | 结果 |
 | --- | --- |

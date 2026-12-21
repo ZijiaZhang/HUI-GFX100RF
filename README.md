@@ -2,23 +2,24 @@
 
 为 FUJIFILM GFX100RF 1.14 设计的拍照取景界面和触控菜单，交互参考 Hasselblad User Interface。短按 Q 进入控制屏，点数值调节曝光，向左滑进入主菜单。界面默认英文，可跟随机身切换为简体中文。
 
-**v0.1.0-beta.3 预发布版**　[下载生成包](https://github.com/ZijiaZhang/HUI-GFX100RF/releases/tag/v0.1.0-beta.3) · [安装与试用](Usage.md) · [版本说明](release/beta.3.md) · [权利与来源](NOTICE.md)
+**v0.1.0-beta.4 预发布版**　[下载生成包](https://github.com/ZijiaZhang/HUI-GFX100RF/releases/tag/v0.1.0-beta.4) · [安装与试用](Usage.md) · [版本说明](release/beta.4.md) · [权利与来源](NOTICE.md)
 
-beta.3 已在 GFX100RF 1.14 真机上试用。请先备份照片和机身设置，使用单独的 FAT32 测试卡。项目与富士、哈苏无隶属关系。
+**快门 AUTO 修复**　已在 GFX100RF 1.14 真机上确认，从固定快门速度切到 AUTO，再切回固定速度，两次操作都能留在快门速度调节页。
 
-**快门 AUTO**　beta.3 切换快门速度到 AUTO 时可能退回取景。主分支已加入修复，切换 AUTO 与固定快门速度时保留调节页。此修复尚待真机复测，未包含在 beta.3 下载包中。
+请先备份照片和机身设置，使用单独的 FAT32 测试卡。项目与富士、哈苏无隶属关系。
 
 ## 从 SD 卡试用
 
 下载发布页中的 Windows x64 生成包，自备原厂 1.14 的 `GXUP0008.DAT`。在电脑上生成并校验两份启动文件后，将它们复制到测试卡根目录。已安装 1.14 的机身无需再次升级。详细步骤见[使用说明](Usage.md)。
 
-**从 beta.2 更新**时，请把新版解压到新目录。可以复用已准备好的工具和原厂 DAT。重新生成后，同时替换卡上的 `ffboot.bin` 和 `marble_init.bin`。
+**从 beta.2 或 beta.3 更新**时，请把新版解压到新目录。可以复用已准备好的工具和原厂 DAT。重新生成后，同时替换卡上的 `ffboot.bin` 和 `marble_init.bin`。
 
-## beta.3 的触控变化
+## 触控操作
 
+- **快门速度**　在 Q 页点右侧的快门数值，左右滑动刻度选择 AUTO 或固定速度。点左上角箭头返回。
 - **对焦**　在 Q 页点对焦区域图标，再点图标或文字即可切换区域。点标题或右箭头打开独立选择页。下方可设置脸眼和主体识别，两项状态会一起刷新。
 - **选择反馈**　对焦选项在机身确认后高亮。胶片模拟和白平衡列表用橙色短线标出正在应用的选项。机身拒绝对焦设置或响应超时时，界面会提示未应用。
-- **滚轮和列表**　滚动时预览，点高亮项确认。减少手指轻微移动导致的漏点，修复连续点选后显示旧值的问题。
+- **滚轮和列表**　滚动时预览，点高亮项确认。返回后可在上一级菜单查看机身确认的值。
 
 ## 开发环境
 
@@ -37,7 +38,7 @@ wsl.exe -d Ubuntu-24.04 --exec bash native/test_host.sh
 
 ## 构建与复核
 
-要复现本版，请检出 [v0.1.0-beta.3](https://github.com/ZijiaZhang/HUI-GFX100RF/tree/v0.1.0-beta.3)，将本机的原厂 1.14 更新包放在 `firmware/GXUP0008.DAT`。使用未占用的导出目录。脚本使用 LLVM 18、Windows 版 PySide6 和固定版本的 FujiMod。
+要复现本版，请检出 [v0.1.0-beta.4](https://github.com/ZijiaZhang/HUI-GFX100RF/tree/v0.1.0-beta.4)，将本机的原厂 1.14 更新包放在 `firmware/GXUP0008.DAT`。使用未占用的导出目录。脚本使用 LLVM 18、Windows 版 PySide6 和固定版本的 FujiMod。
 
 ```powershell
 wsl.exe -d Ubuntu-24.04 --exec bash native/prepare.sh
