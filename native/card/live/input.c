@@ -16,7 +16,7 @@ static int in_menu(void) {
 #include "drive.h"
 #include "exposure_value.h"
 #include "shooting.h"
-#include "iris.h"
+#include "exposure_return.h"
 
 static unsigned touch_target(unsigned x,unsigned y) {
     if(x>=1024 || y>=682) return 0;
@@ -157,7 +157,7 @@ unsigned live_switch(unsigned line) {
        Wake the existing display task, never wait or draw in the input task. */
     if(scroll_active()) live_refresh();
     dial_poll();
-    raw=iris_switch(raw);
+    raw=exposure_switch(raw);
     command_poll();
     activity_poll();
     menu_poll();
@@ -237,7 +237,7 @@ int live_picker(int root) {
    switch to the camera to enter its own clean and INFO pages. */
 unsigned live_disp(unsigned sample) {
     struct Guides *v=&live_report.view;
-    if(sample>=2639 && sample<=3110) iris_cancel();
+    if(sample>=2639 && sample<=3110) exposure_cancel();
     /* The ladder's idle sample may be a few counts below full scale.
        Never substitute DISP over a pressed button on the same ADC. */
     int idle=sample>=4000 && sample<=4095;

@@ -31,39 +31,57 @@ static void nav_grid(void) {
     assert(nav.grid && screen.depth==1);
 }
 
-/* 1.14 can dismiss Q when an aperture change crosses the AUTO detent.
+/* Open a picker one stop from AUTO. The other ring sets the program pair.
+   A non-default ISO catches an incorrect shift of the paired SS/ISO ring. */
+static void exposure_picker(unsigned field,unsigned manual,unsigned category) {
+    live_report.menu=(struct MenuInput){0};
+    live_report.pager=(struct Pager){0};
+    nav=(struct Navigation){.category=category};
+    dials=(struct Dials){.raw={center(table_F[field==IRIS || manual?0:17]),
+                              center(table_SS[field==SPEED || manual?2:15]),
+                              center(table_ISO[7]),4095}};
+    wb.mode=manual?36:field==IRIS?35:34;
+    nav_root(category?CATEGORY:HOME);
+    if(category) {
+        screen.field=field;
+        editor.focus_slot=selectors[SIZE].slot;
+        depth=2;
+        submit(menu_canvas,(struct Menu){49,44,2,IMAGE_SIZE,5});
+    } else {
+        level_tap(field==IRIS?180:790,260);
+        nav_root(PICK);
+    }
+    assert(screen.page==PICK && screen.selected[field-1]==1 && editor.active==field);
+    assert(screen.selected[2]>0 && screen.selected[2]<22);
+    dial_poll();dial_poll();
+}
+
+/* 1.14 can dismiss Q when either exposure ring crosses the AUTO detent.
    Drive the LCD and switch tasks independently, including stale mode reads. */
-static void iris_return_test(void) {
+static void exposure_return_test(void) {
     const struct Menu live={8,0,0,0,0};
-    struct IrisReturn *r=&live_report.iris;
+    struct ExposureReturn *r=&live_report.exposure_return;
     qtest.enabled=1;
     output=pending=target=raw=1;
-    for(unsigned manual=0;manual<2;manual++) {
-        live_report.menu=(struct MenuInput){0};
-        nav=(struct Navigation){.category=manual};
-        dials=(struct Dials){.raw={4095,manual?center(table_SS[8]):4095,4095,4095}};
-        wb.mode=35+manual;
-        nav_root(manual?CATEGORY:HOME);
-        if(manual) {
-            screen.field=IRIS;
-            editor.focus_slot=selectors[SIZE].slot;
-            depth=2;
-            submit(menu_canvas,(struct Menu){49,44,2,IMAGE_SIZE,5});
-        } else {
-            level_tap(180,260);
-            nav_root(PICK);
-        }
-        assert(screen.page==PICK && screen.selected[0]==1 && editor.active==IRIS);
-        int scroll=live_report.category_y=manual?320:0;
+    /* Aperture A/P and M/S, shutter S/P and M/A. Check each direction
+       both from the Q dashboard and from the Exposure category. */
+    for(unsigned field=IRIS;field<=SPEED;field++)
+    for(unsigned manual=0;manual<2;manual++)
+    for(unsigned category=0;category<2;category++) {
+        exposure_picker(field,manual,category);
+        unsigned fixed=wb.mode,automatic=manual?(field==IRIS?34:35):33;
+        unsigned iso=screen.selected[2],other=screen.selected[2-field];
+        int scroll=live_report.category_y=category?320:0;
         for(unsigned option=0;option<2;option++) {
             unsigned edits=screen.applied;
             level_tap(option?TICK_CENTER+STEP_PX:TICK_CENTER-STEP_PX,460);
-            unsigned expected=(option?35:33)+manual;
+            unsigned expected=option?fixed:automatic;
             assert(r->program==expected && screen.applied==edits+1);
             mode=8; key=depth=0;
             submit(menu_canvas,live);
-            assert(screen.page==PICK && nav.covered && screen.selected[0]==option);
-            /* Keep only the aperture OSD during the short picture-only
+            assert(screen.page==PICK && nav.covered && screen.selected[field-1]==option);
+            assert(screen.selected[2-field]==other && screen.selected[2]==iso);
+            /* Keep only the picker OSD during the short picture-only
                interval. A genuine blank, EVF and half-press still win. */
             const unsigned lcd=0x1000010,osd=0x1100000;
             assert(gfx_layers(REAR_LAYERS,lcd|OSD_PRIMARY)==osd);
@@ -77,48 +95,86 @@ static void iris_return_test(void) {
             mode=8;
             assert(live_switch(Q_LINE) && !r->samples);
             wb.mode=expected;
-            for(int n=0;n<IRIS_SETTLE;n++) assert(live_switch(Q_LINE));
+            for(int n=0;n<RETURN_SETTLE;n++) assert(live_switch(Q_LINE));
             for(int n=0;n<Q_SAMPLES;n++) assert(!live_switch(Q_LINE));
             for(int n=0;n<8;n++) assert(live_switch(Q_LINE));
-            if(manual && option) level_tap(64,40); /* Back during the handoff */
+            if(category && option) level_tap(64,40); /* Back during the handoff */
             mode=49; key=44;
             submit(menu_canvas,(struct Menu){49,44,0,0,0});
             assert(screen.page==PICK && nav.covered);
-            nav_root(manual && option?CATEGORY:PICK);
-            assert(!r->program && screen.applied==edits+1 && nav.category==manual);
+            nav_root(category && option?CATEGORY:PICK);
+            assert(!r->program && screen.applied==edits+1 && nav.category==category);
             assert(live_report.category_y==scroll);
-            if(screen.page==PICK) assert(editor.preview==option && live_report.pager.dial==IRIS);
+            assert(screen.selected[2]==iso && screen.selected[2-field]==other);
+            if(screen.page==PICK) assert(editor.preview==option && live_report.pager.dial==field);
         }
-        if(!manual) {
+        if(!category) {
             level_tap(TICK_CENTER+STEP_PX,460);
-            assert(!r->program); /* Two fixed apertures never re-open Q. */
+            nav_root(PICK);
+            assert(!r->program && screen.selected[field-1]==2 && screen.selected[2]==iso);
             level_tap(64,40);
             nav_root(HOME);
         }
     }
-    nav.category=0;
-    for(unsigned scenario=0;scenario<5;scenario++) {
-        wb.mode=35;
-        dials.iris=center(table_F[0]);
-        nav_root(HOME);
-        level_tap(180,260);
-        nav_root(PICK);
+    for(unsigned field=IRIS;field<=SPEED;field++)
+    for(unsigned scenario=0;scenario<8;scenario++) {
+        exposure_picker(field,0,0);
+        unsigned iso=screen.selected[2];
+        /* Unknown ring positions, inconsistent PSAM snapshots and an ISO
+           edit must not arm a future Q press. */
+        screen.selected[field-1]=255;
+        exposure_change(field,0);
+        assert(!r->program);
+        screen.selected[field-1]=1;
+        unsigned fixed=wb.mode;
+        wb.mode=33;
+        exposure_change(field,0);
+        assert(!r->program);
+        wb.mode=fixed;
+        exposure_change(SENSITIVITY,0);
+        assert(!r->program);
         level_tap(TICK_CENTER-STEP_PX,460);
-        assert(r->program==33);
-        if(scenario==3) assert(live_disp(2874)==2874);
+        assert(r->program==33 && r->field==field);
+        if(scenario==3) assert(live_disp(2874)==2874 && live_disp(4095)==4095);
+        if(scenario==5) {
+            /* If Q stayed open, a later unrelated exit must stay closed. */
+            live_report.view.ticks+=RETURN_WINDOW+1;
+            assert(live_switch(Q_LINE) && !r->program);
+        }
         mode=8; key=depth=0;
         if(scenario==0) mode=17;
         if(scenario==1) mode=22;
         if(scenario==2) { raw=0; assert(!live_switch(Q_LINE)); raw=1; }
         if(scenario==4) {
             submit(menu_canvas,live);
-            live_report.view.ticks+=IRIS_TIMEOUT+1;
+            live_report.view.ticks+=RETURN_TIMEOUT+1;
             assert(live_switch(Q_LINE));
+        }
+        if(scenario==6) {
+            /* A real dial movement wins over the pending virtual change.
+               One sample is insufficient; SS moves ISO in reverse. */
+            submit(menu_canvas,live);
+            if(field==IRIS) dials.raw[0]=center(table_F[1]);
+            else {
+                dials.raw[1]=center(table_SS[3]);
+                dials.raw[2]=center(table_ISO[6]);
+            }
+            assert(live_switch(Q_LINE) && r->program);
+            assert(live_switch(Q_LINE) && !r->program);
+            unsigned values[4];
+            read_choices(values);
+            assert(values[field-1]==2 && values[2]==iso);
+        }
+        if(scenario==7) {
+            /* A new picker owns the screen before the first live scan. */
+            screen.field=field==IRIS?SPEED:IRIS;
+            assert(live_switch(Q_LINE) && !r->program);
         }
         submit(NULL,(struct Menu){mode,0,0,0,0});
         assert(!r->program && screen.page==PASS && !nav.covered && live_switch(Q_LINE));
     }
     qtest.enabled=0;
+    puts("OK: aperture and shutter AUTO in both directions, Q and Exposure return, ISO, cancellation");
 }
 
 static void page_tests(void) {

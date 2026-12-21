@@ -1772,7 +1772,7 @@ int main(void) {
     unavailable_test();
     command_test();
     command_dial_tests();
-    iris_return_test();
+    exposure_return_test();
     activity_test();
     printf("OK: %zu native icon variants, palette, Q return, ISO, WB, edge swipes, DISP, histogram capture, level, EV, M deviation, metering, DRIVE, timer, interval, touch, views, 12 selectors, list inertia, 9 categories, 7 Color rows, 16 routes, unavailable states, MENU/OK and physical dials\n",SHAPES);
     return 0;

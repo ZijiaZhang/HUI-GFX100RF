@@ -4,7 +4,9 @@
 
 **v0.1.0-beta.3 预发布版**　[下载生成包](https://github.com/ZijiaZhang/HUI-GFX100RF/releases/tag/v0.1.0-beta.3) · [安装与试用](Usage.md) · [版本说明](release/beta.3.md) · [权利与来源](NOTICE.md)
 
-本版已在 GFX100RF 1.14 真机上试用。请先备份照片和机身设置，使用单独的 FAT32 测试卡。项目与富士、哈苏无隶属关系。
+beta.3 已在 GFX100RF 1.14 真机上试用。请先备份照片和机身设置，使用单独的 FAT32 测试卡。项目与富士、哈苏无隶属关系。
+
+**快门 AUTO**　beta.3 切换快门速度到 AUTO 时可能退回取景。主分支已加入修复，切换 AUTO 与固定快门速度时保留调节页。此修复尚待真机复测，未包含在 beta.3 下载包中。
 
 ## 从 SD 卡试用
 

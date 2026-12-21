@@ -20,10 +20,9 @@ void dial_poll(void) {
     }
     if(!changed) return;
     if(nav.covered) menu_activity();
-    if(changed&1) {
-        iris_cancel();
-        dials.iris=0;
-    }
+    /* Either physical control can change PSAM while a picker is returning. */
+    if(changed&3) exposure_cancel();
+    if(changed&1) dials.iris=0;
     if(changed&8) dials.ev=0;
     if((changed&6) && ss && iso && dials.pair) {
         unsigned pair=effective_pair();

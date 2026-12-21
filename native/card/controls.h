@@ -7,6 +7,10 @@ enum Field {
     FIELD_SIZE, FIELD_RATIO, FIELD_COUNT, FIELD_AF
 };
 enum { IRIS=1, SPEED=2, SENSITIVITY=3, COMP=4 };
+static inline unsigned steps(unsigned field) {
+    static const uint8_t n[]={0,17,14,22,19};
+    return field<=COMP?n[field]:0;
+}
 enum { PASS=0, HOME=1, PICK=2, MAIN=3, CATEGORY=4, FOCUS=5 };
 struct DisplayState {
     uint32_t submitted, live, menus;

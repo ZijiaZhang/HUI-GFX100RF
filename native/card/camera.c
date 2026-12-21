@@ -56,13 +56,14 @@ unsigned gfx_layers(uintptr_t address, unsigned enabled) {
     int covered=__atomic_load_n(&nav.covered,__ATOMIC_ACQUIRE);
 #ifdef GFX_LIVE_PREVIEW
     /* The PSAM handoff briefly requests the picture without its OSD.
-       Keep the current aperture canvas on that same powered LCD only.
+       Keep the current exposure picker on that same powered LCD only.
        Never turn on an inactive output or conceal a shutter/alert page. */
     if(covered && (enabled&PICTURES) && !(enabled&OSD_PRIMARY) &&
        (nav.last_output&OSD_PRIMARY) &&
        !((enabled^nav.last_output)&~(PICTURES|OSD_PRIMARY)) &&
-       screen.page==PICK && screen.field==IRIS &&
-       __atomic_load_n(&live_report.iris.program,__ATOMIC_ACQUIRE) &&
+       screen.page==PICK &&
+       __atomic_load_n(&live_report.exposure_return.program,__ATOMIC_ACQUIRE) &&
+       screen.field==live_report.exposure_return.field &&
        photo_program() && live_lcd())
         result|=OSD_PRIMARY;
 #endif
@@ -168,7 +169,7 @@ static void submit(uint32_t *dst, struct Menu m) {
     int drive=m.mode==53 && m.key==18;
     int ready=drive && m.depth==2 && m.count==7 && drive_menu_ready();
     int bridge=drive_cover(active,root,drive,m.mode==PHOTO_LIVE && !m.key,ready);
-    if(iris_cover(active,root,size_menu,m.mode==PHOTO_LIVE && !m.key)) page=PICK;
+    if(exposure_cover(active,root,size_menu,m.mode==PHOTO_LIVE && !m.key)) page=PICK;
     else if(bridge) page=DRIVE_PAGE;
     else if(ready)
         page=live_report.interval.open?INTERVAL_PAGE:DRIVE_PAGE;

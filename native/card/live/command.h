@@ -6,8 +6,7 @@ static unsigned menu_count(unsigned page) {
     if(page==SETTINGS_PAGE) return live_report.settings.count;
     if(page==ADJUST_PAGE) return live_report.adjust.count;
     if(page==CATEGORY) return editor.hub?0:category_rows(nav.category);
-    if(page==PICK) return screen.field==IRIS?17:screen.field==SPEED?14:
-                          screen.field==SENSITIVITY?22:19;
+    if(page==PICK) return steps(screen.field);
     if(page==WB_PAGE) return WB_COUNT;
     if(page==SELECT_PAGE) return live_report.selector.index<SELECT_COUNT?
                                    selectors[live_report.selector.index].count:0;

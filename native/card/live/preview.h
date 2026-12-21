@@ -172,12 +172,14 @@ void menu_defer(unsigned x,unsigned y);
 int menu_command(int turn,int press);
 unsigned menu_point(unsigned page,unsigned row);
 void menu_cursor(uint32_t *canvas,unsigned page);
-struct IrisReturn {
-    unsigned program, started, seen, samples, back;
+struct ExposureReturn {
+    unsigned program, started, seen, samples;
+    uint8_t back, field;
 };
-void iris_change(unsigned option);
-void iris_cancel(void);
-int iris_cover(int q,int root,int size_menu,int live);
+_Static_assert(sizeof(struct ExposureReturn)==20,"exposure return diagnostics ABI");
+void exposure_change(unsigned field,unsigned option);
+void exposure_cancel(void);
+int exposure_cover(int q,int root,int size_menu,int live);
 struct MenuActivity {
     unsigned x,y,requested,last,power_off,standby,power_save;
 };
@@ -210,7 +212,7 @@ struct LiveReport {
     unsigned level_ready, roll_x, pitch_y;
     unsigned hidden_link, hidden_shutter, hidden_eye;
     struct Adjustment adjust;
-    struct IrisReturn iris;
+    struct ExposureReturn exposure_return;
     struct SettingsPanel settings;
     struct MenuActivity activity;
     struct SettingRows {

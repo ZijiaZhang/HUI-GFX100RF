@@ -44,7 +44,7 @@ void read_choices(unsigned *sel) {
 static void set_option(unsigned field,unsigned i) {
     if(field==IRIS && i<17) {
 #ifdef GFX_LIVE_PREVIEW
-        iris_change(i);
+        exposure_change(field,i);
 #endif
         dials.iris=center(table_F[i?i-1:17]);
     }
@@ -55,7 +55,12 @@ static void set_option(unsigned field,unsigned i) {
         unsigned r=slot(table_ISO,23,pair>>16);
         if(!s || !r) return;
         unsigned j=1+(r-1+offset(s))%23;
-        if(field==SPEED) s=i?i+2:16;
+        if(field==SPEED) {
+#ifdef GFX_LIVE_PREVIEW
+            exposure_change(field,i);
+#endif
+            s=i?i+2:16;
+        }
         else j=option_to_output(i);
         r=1+(j-1+23-offset(s))%23;
         unsigned next=(center(table_ISO[r-1])<<16)|center(table_SS[s-1]);
@@ -230,10 +235,6 @@ static void category_contact(unsigned x, unsigned y) {
 }
 struct Editor editor __attribute__((section(".editor")))={0};
 
-static unsigned steps(unsigned field) {
-    static const uint8_t n[]={0,17,14,22,19};
-    return field<=COMP?n[field]:0;
-}
 void slider_begin(unsigned field) {
     unsigned i=screen.selected[field-1];
     editor.tracking=editor.moved=editor.offset=0;
@@ -273,7 +274,7 @@ static void slider_down(unsigned x,unsigned y) {
         return;
     }
 #ifdef GFX_LIVE_PREVIEW
-    if(field==IRIS && x<250) iris_cancel();
+    if((field==IRIS || field==SPEED) && x<250) exposure_cancel();
     if(live_report.pager.dial) {
         if(x<250) {
             live_report.pager.dial=screen.field=0;
@@ -391,11 +392,13 @@ static void down(unsigned x,unsigned y) {
 #ifdef GFX_LIVE_PREVIEW
     struct MenuInput *m=&live_report.menu;
     m->focus_page=0;
-    /* The camera may be between Q and idle after an aperture mode change.
+    /* The camera may be between Q and idle after an exposure mode change.
        Consume both touch edges here. Never route a Back tap to live AF. */
-    if(screen.page==PICK && screen.field==IRIS &&
-       (screen.mode==8 || (live_report.iris.program && live_report.iris.seen))) {
-        if(x<250 && y<HEADER) live_report.iris.back=1;
+    struct ExposureReturn *r=&live_report.exposure_return;
+    if(screen.page==PICK && (screen.field==IRIS || screen.field==SPEED) &&
+       (screen.mode==8 || (__atomic_load_n(&r->program,__ATOMIC_ACQUIRE) &&
+                           r->field==screen.field && r->seen))) {
+        if(x<250 && y<HEADER) r->back=1;
         editor.tracking=0;
         screen.held=2;
         return;
