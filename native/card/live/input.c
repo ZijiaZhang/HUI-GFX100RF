@@ -57,6 +57,10 @@ int live_start(unsigned x,unsigned y) {
     p->action=action;
     p->origin=screen.page;
     p->moved=screen.page==PICK || screen.page==SPIRIT_PAGE;
+    if(screen.page==CATEGORY) {
+        live_report.menu.group=nav.category;
+        if(scroll_active()) { scroll_cancel(); p->moved=2; }
+    }
     return 1;
 }
 
@@ -98,14 +102,23 @@ void live_move(unsigned x,unsigned y,int down) {
         if(x>=1024 || y>=682) goto cancel;
         if((a==EDGE_IN || a==EDGE_OUT) && screen.page!=PICK && screen.page!=SPIRIT_PAGE) {
             if(dx>115 || dx< -115) goto cancel;
-            p->moved=(a==EDGE_OUT?-dy:dy)>=105;
+            if((a==EDGE_OUT?-dy:dy)>=105) p->moved=1;
+            else if(p->moved || dx>12 || dx< -12 || dy>12 || dy< -12) p->moved=2;
         } else if(a==EDGE_OUT && dx>25 && dy> -82 && dy<82) {
             p->moved=dx>=120;
         } else if(dx>25 || dx< -25 || dy>25 || dy< -25) goto cancel;
         return;
     }
-    if((a<=EDGE_OUT && !p->moved) || __atomic_load_n(&p->request,__ATOMIC_ACQUIRE))
-        goto cancel;
+    if(__atomic_load_n(&p->request,__ATOMIC_ACQUIRE)) goto cancel;
+    /* The Subject Detection row can be centred inside the bottom swipe
+       strip. A stationary tap belongs to the visible row, never a swipe. */
+    if(a==EDGE_OUT && screen.page==CATEGORY && !p->moved &&
+       live_report.menu.group==nav.category && !editor.hub) {
+        p->action=0;
+        menu_tap(screen.last_x,screen.last_y);
+        return;
+    }
+    if(a<=EDGE_OUT && p->moved!=1) goto cancel;
     if(a==EDGE_OUT && screen.page==SPIRIT_PAGE && nav.category) {
         p->action=live_report.spirit.dialog=0;
         live_refresh();
@@ -214,6 +227,7 @@ int live_picker(int root) {
     p->direct=root && (p->direct || __atomic_load_n(&p->request,__ATOMIC_ACQUIRE)==GAIN);
     if(!root) {
         live_report.shot.modal=0;
+        live_report.af.pending=live_report.af.error=0;
         live_report.settings.request=0;
     }
     return p->direct?PICK:(int)live_report.shot.modal;
@@ -245,6 +259,12 @@ unsigned live_disp(unsigned sample) {
         return sample;
     }
     if(!v->key_down) {
+        if(live_report.shot.modal==FOCUS && photo_root()) {
+            v->key_down=1;
+            live_report.shot.modal=live_report.af.pending=live_report.af.error=0;
+            live_refresh();
+            return 4095;
+        }
         if(screen.page==SETTINGS_PAGE && photo_root()) {
             v->key_down=1;
             settings_request(SETTINGS_BACK);

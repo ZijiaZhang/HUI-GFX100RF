@@ -22,6 +22,7 @@ static void white_load(struct White *w) {
         w->red=9-(int)r;
         w->blue=9-(int)b;
         w->active=1;
+        w->result=0;
     } else w->result=2;
     white_restore(w);
 }

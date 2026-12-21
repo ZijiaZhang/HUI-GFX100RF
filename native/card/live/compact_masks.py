@@ -20,23 +20,52 @@ ESCAPE = 256
 MATCH = ESCAPE + 1
 
 
+def matches(raw, i):
+    """Nearest encodable reference for each length, including overlap."""
+    origin = max(0, i - 1024)
+    for length in range(3, min(273, len(raw) - i) + 1):
+        start = raw.rfind(raw[i : i + length], origin, i + length - 1)
+        if start < 0:
+            break
+        yield length, i - start - 1
+
+
 def tokens(raw):
+    """Seed the prefix table using the longest available match."""
     i = 0
     while i < len(raw):
-        length = 2
-        origin = max(0, i - 1024)
-        while length < min(273, len(raw) - i):
-            start = raw.rfind(raw[i : i + length + 1], origin, i + length)
-            if start < 0:
-                break
-            length += 1
-            distance = i - start
-        if length >= 3:
-            yield length, distance - 1
-            i += length
-        else:
-            yield 0, raw[i]
-            i += 1
+        token = (0, raw[i])
+        for match in matches(raw, i):
+            token = match
+        yield token
+        i += max(1, token[0])
+
+
+def optimal_tokens(raw, book):
+    """Minimize the remaining bit count at each byte for a fixed codebook."""
+    cost = [0] * (len(raw) + 1)
+    best = [None] * len(raw)
+    for i in range(len(raw) - 1, -1, -1):
+        value = raw[i]
+        width = book[value][1] if value in book else book[ESCAPE][1] + 8
+        cost[i] = width + cost[i + 1]
+        best[i] = (0, value)
+        for length, distance in matches(raw, i):
+            symbol = MATCH + min(length, 18) - 3
+            if symbol not in book:
+                continue
+            # Include the distance tag and the extra byte for long matches.
+            bits = book[symbol][1] + (11 if distance >= 128 else 8)
+            if length >= 18:
+                bits += 8
+            total = bits + cost[i + length]
+            if total < cost[i]:
+                cost[i] = total
+                best[i] = (length, distance)
+    i = 0
+    while i < len(raw):
+        yield best[i]
+        i += max(1, best[i][0])
 
 
 def codebook(blocks):
@@ -253,7 +282,9 @@ def render(source):
     if not starts or starts[0] != 0 or starts[-1] >= len(stream):
         raise ValueError("Unexpected mask table")
     masks = {a: stream[a:b] for a, b in zip(starts, starts[1:] + [len(stream)])}
-    blocks = {a: list(tokens(raw)) for a, raw in masks.items()}
+    # Recount the selected tokens once. Only the final table goes on the camera.
+    seed, _ = codebook(tokens(raw) for raw in masks.values())
+    blocks = {a: list(optimal_tokens(raw, seed)) for a, raw in masks.items()}
     book, table = codebook(blocks.values())
     packed = bytearray()
     offsets = {}

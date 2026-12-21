@@ -120,6 +120,11 @@ for name, icon, size in [
     if not live or name != "METER":  # The Live badge follows the current metering mode.
         symbol(name, icon, size)
 
+if live:
+    symbol("D_FOCUS_ZONE", "focusarea", 57)
+    symbol("D_FOCUS_WIDE", "focuswide", 57)
+    symbol("D_FOCUS_ALL", "focusall", 57)
+
 label("BATTERY", "86%", 22, 500)
 label("AF", "AF-S", 39, 600, -1)
 label("ISO", "ISO", 31)

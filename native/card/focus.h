@@ -1,10 +1,24 @@
 #ifndef GFX_FOCUS_H
 #define GFX_FOCUS_H
-/* The stock AF strip has four choices. Subject detection shows a five
-   column window onto seven choices, driven by the camera's own arrows. */
+/* Subject detection shows a five-column window onto seven choices. */
 enum { AF_AREA=2088, AF_FACE=1701, AF_SUBJECT=1723 };
 static inline unsigned focus_count(unsigned item) {
     return item==AF_AREA?4:item==AF_FACE?5:item==AF_SUBJECT?7:0;
+}
+/* Convert the 1.14 Q parameter code to the same row as the open picker.
+   The area codes are sparse, and subject detection skips code 6. */
+static inline unsigned focus_key(unsigned group) {
+    static const unsigned short keys[]={AF_AREA,AF_FACE,AF_SUBJECT};
+    return keys[group];
+}
+static inline unsigned focus_code(unsigned item,unsigned row) {
+    static const unsigned char area[]={2,3,0,7};
+    return item==AF_AREA?area[row]:row==6?7:row;
+}
+static inline unsigned focus_row(unsigned item,unsigned code) {
+    for(unsigned i=0;i<focus_count(item);++i)
+        if(focus_code(item,i)==code) return i;
+    return ~0u;
 }
 enum { STRIP_LEFT=97, STRIP_W=830, STRIP_TOP=236, STRIP_BOTTOM=468 };
 static inline unsigned focus_visible(unsigned item) {

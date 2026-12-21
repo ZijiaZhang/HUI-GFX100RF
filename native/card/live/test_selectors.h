@@ -24,7 +24,7 @@ static void list_drag_test(unsigned i) {
     show_option(i,0,0);
     assert(!s->first && !s->offset);
     contact(1,440,420);
-    for(int d=10;d<=66;++d) {
+    for(int d=18;d<=66;++d) {
         contact(1,440,420-d);
         show_option(i,0,0);
         assert((int)s->first*LIST_STEP-s->offset==d);
@@ -145,6 +145,7 @@ static void wheel_confirm_test(struct Menu root) {
     unsigned requested=s->requested,verified=s->verified;
     for(unsigned j=0;j<sizeof taps/sizeof taps[0];++j) {
         unsigned events=qtest.events;
+        mock_timer.active=1;
         nav.category=s->category=taps[j][2];
         show_option(taps[j][0],1,0);
         /* A small drag that snaps back onto the highlight is not a tap. */
@@ -165,6 +166,7 @@ static void wheel_confirm_test(struct Menu root) {
     }
     /* A dial preview changes the highlighted item without writing it.
        Do not send Back while the camera is still reporting Large. */
+    mock_timer.active=0;
     nav.category=0;
     show_option(SIZE,0,0);
     assert(menu_command(1,0) && s->preview==1 && !s->prior);
@@ -174,11 +176,11 @@ static void wheel_confirm_test(struct Menu root) {
     qtest.readback=32;
     show_option(SIZE,1,0);
     selector_ticks(24);
-    assert(!qtest.down && s->waiting && !s->target);
+    assert(!qtest.down && s->waiting && !s->target && s->prior==0 && s->preview==1);
     qtest.readback=33;
     selector_ticks(7);
     assert(qtest.down && qtest.point==(64u|(40u<<16)));
-    assert(!s->waiting && s->actual[SIZE]==33 && (s->verified&(1u<<SIZE)));
+    assert(!s->waiting && s->prior==1 && s->actual[SIZE]==33 && (s->verified&(1u<<SIZE)));
     depth=1;
     submit(menu_canvas,root);
     selector_ticks(10);
@@ -352,6 +354,36 @@ static void profile_tests(struct Menu root) {
     assert(!s->prompt && !s->target && qtest.stored==5 && qtest.edit==3);
     memset(qtest.status,0,sizeof qtest.status);
 }
+/* Confirm that the value returned by the camera reaches the right
+   category and survives reopening. Never assume a code is a row. */
+static void selector_return_test(struct Menu root) {
+    static const unsigned groups[]={3,3,3,4,4,4,4,4,4,7,8,11};
+    struct Selector *s=&live_report.selector;
+    unsigned events=qtest.events,checked=0;
+    qtest.parent_fixture=1;
+    for(unsigned i=0;i<SELECT_COUNT;i++) {
+        nav.category=groups[i];
+        for(unsigned row=0;row<selectors[i].count;row++) {
+            unsigned first=row>4?row-4:0;
+            qtest.readback=selector_code(i,row);
+            if(i==TIMER) mock_timer.active=(unsigned[]){4,1,0}[row];
+            show_option(i,row,first);
+            selector_ticks(1);
+            s->parent[i]=~0u;
+            depth=1;
+            submit(menu_canvas,root);
+            selector_ticks(1);
+            assert(screen.page==CATEGORY && s->category==groups[i]);
+            assert(s->parent[i]==qtest.readback);
+            show_option(i,row,first);
+            assert(s->prior==row && s->preview==row && !s->error);
+            ++checked;
+        }
+    }
+    assert(qtest.events==events && !s->target && !s->waiting);
+    qtest.parent_fixture=0;
+    printf("OK: %u selector values on return and reopen, no extra gestures\n",checked);
+}
 static void selector_tests(void) {
     struct Selector *s=&live_report.selector;
     const struct Menu root={49,44,1,10,16};
@@ -363,6 +395,7 @@ static void selector_tests(void) {
     for(unsigned i=0;i<SELECT_COUNT;++i) {
         unsigned len=selectors[i].count;
         for(unsigned k=0;k<len;++k) {
+            if(i==TIMER) mock_timer.active=(unsigned[]){4,1,0}[k];
             unsigned first=k>=5?k-4:0;
             editor.language=1;
             show_option(i,k,first);
@@ -462,5 +495,65 @@ static void selector_tests(void) {
     }
     wheel_confirm_test(root);
     format_flash_wheel_test(root);
+    /* Slight drift and an invalid lift are still a tap. Confirming
+       during the native press must upgrade it, not post a second edit. */
+    show_option(SIZE,0,0);
+    unsigned edges=qtest.events;
+    contact(1,652,445);contact(1,657,459);contact(0,65535,65535);
+    assert(s->target==2 && s->preview==1);
+    selector_ticks(6);
+    assert(qtest.down && s->waiting==VERIFY_OPTION);
+    level_tap(652,341);
+    assert(s->waiting==VERIFY_AND_CLOSE);
+    qtest.readback=33;
+    show_option(SIZE,1,0);
+    selector_ticks(22);
+    assert(qtest.down && qtest.events==edges+3 && qtest.point==(64u|(40u<<16)));
+    depth=1;submit(menu_canvas,root);selector_ticks(10);
+    assert(qtest.events==edges+4 && !qtest.down);
+    /* Back during an outstanding film edit waits for its release. */
+    show_option(FILM,0,0);
+    level_tap(440,250);
+    selector_ticks(6);
+    assert(qtest.down && s->waiting);
+    level_tap(56,46);
+    assert(!s->waiting && s->target==OPTIONS+1);
+    selector_ticks(16);
+    assert(qtest.down && qtest.point==(64u|(40u<<16)));
+    depth=1;submit(menu_canvas,root);selector_ticks(10);
+    assert(!qtest.down && !s->target);
+    /* A delayed or rejected 2 s timer must not override active Off.
+       Verify the picker, its parent and a subsequent accepted edit. */
+    nav.category=7;
+    mock_timer.active=0;
+    qtest.readback=1;
+    memset(qtest.status,0,sizeof qtest.status);
+    show_option(TIMER,0,0);
+    assert(s->prior==2 && s->preview==2);
+    level_tap(652,WHEEL_MID-2*WHEEL_STEP);
+    selector_ticks(280);
+    show_option(TIMER,0,0);
+    assert(s->error && !s->waiting && s->prior==2 && s->preview==2);
+    edges=qtest.events;
+    mock_timer.active=4;
+    selector_ticks(16);
+    assert(!s->error && !s->prior && qtest.events==edges);
+    mock_timer.active=0;
+    depth=1;
+    submit(menu_canvas,root);
+    selector_ticks(1);
+    assert(s->category==7 && s->parent[TIMER]==2);
+    show_option(TIMER,0,0);
+    level_tap(652,WHEEL_MID-2*WHEEL_STEP);
+    selector_ticks(22);
+    assert(s->waiting && s->prior==2);
+    mock_timer.active=4;
+    selector_ticks(2);
+    assert(!s->waiting && !s->error && s->prior==0 && s->parent[TIMER]==1);
+    selector_return_test(root);
+    mock_timer.active=0;
+    nav.category=0;
+    depth=1;
+    submit(menu_canvas,root);
     qtest.enabled=0;
 }

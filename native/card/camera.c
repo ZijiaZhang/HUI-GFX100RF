@@ -172,6 +172,7 @@ static void submit(uint32_t *dst, struct Menu m) {
     else if(bridge) page=DRIVE_PAGE;
     else if(ready)
         page=live_report.interval.open?INTERVAL_PAGE:DRIVE_PAGE;
+    else if(modal==FOCUS) page=FOCUS;
     else if(modal>=METER_PAGE) page=(unsigned)modal;
     else if(active && m.depth==2 && m.item==WB_ITEM && m.count==WB_ROWS &&
        editor.focus_slot==3 && editor.first<=WB_COUNT-WB_ROWS &&
@@ -210,10 +211,12 @@ static void submit(uint32_t *dst, struct Menu m) {
         if(screen.page!=HOME && screen.page!=CATEGORY) screen.field=0;
         page=nav.category?CATEGORY:HOME;
 #endif
+#ifndef GFX_LIVE_PREVIEW
     } else if(active && m.depth==2 && m.count==5 && editor.cursor<focus_count(m.item) &&
               editor.first<=(m.item==AF_SUBJECT?2u:0u) &&
               editor.focus_slot==(m.item==AF_AREA?1u:m.item==AF_FACE?13u:14u)) {
         page=FOCUS;
+#endif
     } else if(size_menu) {
 #ifndef GFX_LIVE_PREVIEW
         if(nav.grid) page=MAIN;
@@ -287,6 +290,12 @@ static void submit(uint32_t *dst, struct Menu m) {
             ++editor.previews;
             ++screen.opens;
         } else if(page==FOCUS) {
+#ifdef GFX_LIVE_PREVIEW
+            unsigned group=live_report.af.group;
+            gfx_focus(dst,focus_key(group),focus_choice(group));
+            editor.focus_mask|=1u<<group;
+            ++editor.focus_draws;
+#else
             if(screen.page!=FOCUS && editor.valid) {
                 if(editor.last_item==m.item) {
                     ++editor.checked;
@@ -298,6 +307,7 @@ static void submit(uint32_t *dst, struct Menu m) {
             gfx_focus(dst,m.item,editor.cursor);
             ++editor.focus_draws;
             editor.focus_mask|=m.item==AF_AREA?1:m.item==AF_FACE?2:4;
+#endif
         } else menu_draw(dst,page,page==MAIN?0:nav.category);
     } else {
         screen.field=0;

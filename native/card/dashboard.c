@@ -8,6 +8,8 @@
 enum { LIVE_EV=9, ON_ACCENT=32, ON_WHEEL=33 };
 static void shoot_badges(uint32_t *p);
 static unsigned shoot_label(unsigned index);
+static unsigned sp_label(unsigned index);
+static void preference_value(uint32_t *p,unsigned action,int x,int y);
 static void selector_value(uint32_t *p,int x,int y,unsigned category,unsigned title);
 #ifdef MASK_WORKSPACE
 #include "live/compact_masks.h"
@@ -434,12 +436,15 @@ void gfx_dashboard(uint32_t *p,const int *v,const unsigned *selected) {
     white_badge(p);
     unsigned sample=lcd_status();
     status_focus(p,sample);
+    static const unsigned area_icons[]={IMG_FOCUS,IMG_D_FOCUS_ZONE,IMG_D_FOCUS_WIDE,IMG_D_FOCUS_ALL};
+    unsigned area=focus_choice(0);
+    mark(p,area<4?area_icons[area]:IMG_D_DASH,377,110,CENTER);
 #else
     mark(p,IMG_D_WHITE_BALANCE,84,110,CENTER);
     rect(p,194,89,70,42,INK);
     ink(p,IMG_D_AF_BOX,229,110,CENTER,BLACK_TEXT);
-#endif
     mark(p,IMG_FOCUS,377,110,CENTER);
+#endif
     int f=choice(IRIS,selected[0]);
     int ss=v[FIELD_SS],iso=v[FIELD_ISO];
     int left;

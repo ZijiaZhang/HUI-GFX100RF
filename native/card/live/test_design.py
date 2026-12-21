@@ -22,6 +22,24 @@ def winding(path):
     return areas
 
 
+class MaskPackingTests(unittest.TestCase):
+    def test_token_costs(self):
+        from compact_masks import codebook, decode, encode, optimal_tokens, tokens
+
+        # Short references can cost more than literals. Exercise overlapping
+        # runs, the long length byte, distant references and escaped bytes.
+        short = b"ABABXABBABABAABABAABAB"
+        for raw in (short, bytes(550), bytes(range(256)) * 6):
+            greedy = list(tokens(raw))
+            seed, _ = codebook([greedy])
+            chosen = list(optimal_tokens(raw, seed))
+            book, table = codebook([chosen])
+            block = encode(len(raw), chosen, book)
+            self.assertEqual(decode(block, table), raw)
+            if raw == short:
+                self.assertLess(len(block), len(encode(len(raw), greedy, seed)))
+
+
 class LiveDesignTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

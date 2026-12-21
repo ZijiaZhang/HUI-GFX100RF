@@ -11,7 +11,7 @@ static unsigned menu_count(unsigned page) {
     if(page==WB_PAGE) return WB_COUNT;
     if(page==SELECT_PAGE) return live_report.selector.index<SELECT_COUNT?
                                    selectors[live_report.selector.index].count:0;
-    if(page==FOCUS) return focus_visible(screen.item);
+    if(page==FOCUS) return focus_visible(focus_key(live_report.af.group));
     if(page==METER_PAGE) return 4;
     if(page==TOUCH_PAGE) return 3;
     if(page==VIEWS_PAGE) return 6;
@@ -33,7 +33,7 @@ unsigned menu_point(unsigned page,unsigned row) {
         y=SETTINGS_TOP+SETTINGS_STEP/2+row*SETTINGS_STEP-c->pos[c->depth];
     } else if(page==CATEGORY) y=category_y(nav.category,row)-live_report.category_y;
     else if(page==FOCUS) {
-        x=STRIP_LEFT+(2*row+1)*STRIP_W/(2*focus_visible(screen.item));y=350;
+        x=STRIP_LEFT+(2*row+1)*STRIP_W/(2*menu_count(FOCUS));y=350;
     } else if(page==WB_PAGE) {
         x=230;y=WB_TOP+WB_STEP/2+((int)row-(int)live_report.white.first)*WB_STEP;
     } else if(page==SELECT_PAGE) {
@@ -76,7 +76,12 @@ int menu_command(int turn,int press) {
     if(fresh) {
         m->focus_page=page;
         m->focus_group=nav.category;
-        unsigned at=page==ADJUST_PAGE?live_report.adjust.preview:page==PICK?editor.preview:page==SELECT_PAGE?s->prior:page==WB_PAGE?editor.cursor:0;
+        unsigned at=page==ADJUST_PAGE?live_report.adjust.preview:page==PICK?editor.preview:
+                    page==SELECT_PAGE?s->prior:page==WB_PAGE?editor.cursor:
+                    page==METER_PAGE?live_report.shot.meter:
+                    page==DRIVE_PAGE?live_report.shot.drive:0;
+        if(page==TOUCH_PAGE) at=touch_row(live_report.shot.touch);
+        if(page==FOCUS) at=focus_choice(live_report.af.group)-live_report.af.first;
         if(page==SETTINGS_PAGE) at=panel->depth==2?live_report.fields.preview:
             (unsigned)(panel->pos[panel->depth]+SETTINGS_STEP-1)/SETTINGS_STEP;
         /* Re-enter the visible part of a scrolled list. Prefer the field
@@ -170,9 +175,10 @@ static int command_context(void) {
     if(page==DRIVE_PAGE) return drive_menu_ready();
     if(photo_root())
         return page==HOME || page==MAIN || page==CATEGORY || page==ADJUST_PAGE || page==SETTINGS_PAGE ||
+               (page==FOCUS && live_report.shot.modal==FOCUS) ||
                page==METER_PAGE || page==TOUCH_PAGE || page==VIEWS_PAGE ||
                page==MIX_PAGE || (page==PICK && (live_report.pager.dial || live_report.input.direct));
-    return (page==SELECT_PAGE || page==FOCUS || page==WB_PAGE || page==PICK) &&
+    return (page==SELECT_PAGE || page==WB_PAGE || page==PICK) &&
         in_menu() && photo_program() && live_word(0x20f0e08)==1 &&
         live_word(0x20f0e04)==1 && live_word(0x21217c8)==1 &&
         live_word(0x28e76e4)==2 && live_word(0x28e7700)==5 &&

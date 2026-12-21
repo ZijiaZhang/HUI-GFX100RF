@@ -101,6 +101,24 @@ static void grid_contact(unsigned x, unsigned y) {
     route(64,40);
 }
 #endif
+#ifdef GFX_LIVE_PREVIEW
+/* Keep photo Q as the owner. The physical slots and their touch strips
+   may differ between custom Q layouts and AF modes. */
+static void focus_open(unsigned group) {
+    unsigned row=focus_choice(group);
+    live_report.af=(struct FocusInput){.group=group,.first=row==5?1u:row==6?2u:0u};
+    live_report.shot.modal=FOCUS;
+    live_report.focus_delay=0;
+    invalidate();
+}
+static void focus_select(unsigned row) {
+    struct FocusInput *a=&live_report.af;
+    if(a->pending==row+1) return;
+    a->error=a->age=a->sent=live_report.focus_delay=0;
+    __atomic_store_n(&a->pending,row+1,__ATOMIC_RELEASE);
+    invalidate();
+}
+#endif
 static void category_contact(unsigned x, unsigned y) {
     if(nav.category==2
 #ifdef GFX_LIVE_PREVIEW
@@ -109,15 +127,29 @@ static void category_contact(unsigned x, unsigned y) {
     ) {
         if(y<92 && x<250) {
             if(editor.hub) {
+#ifdef GFX_LIVE_PREVIEW
+                live_report.af.pending=live_report.af.error=0;
+#endif
                 editor.hub=nav.category=0;
                 invalidate();
             } else open_grid();
         } else if(y>=92 && y<345 && x>=50 && x<974) {
             nav.routed|=1u<<1;
+#ifdef GFX_LIVE_PREVIEW
+            if(y>=166 && x>=128 && x<896) {
+                live_report.af.group=0;
+                focus_select((x-128)/192);
+            } else focus_open(0);
+#else
             route(384,181);
+#endif
         } else if(y>=421 && y<628 && x>=50 && x<974) {
             nav.routed|=1u<<(x<444?13:14);
+#ifdef GFX_LIVE_PREVIEW
+            focus_open(x<444?1:2);
+#else
             route(x<444?384:640,551);
+#endif
         }
         return;
     }
@@ -183,7 +215,13 @@ static void category_contact(unsigned x, unsigned y) {
 #endif
     if(!tile) return;
 #ifdef GFX_LIVE_PREVIEW
-    if(c==2 && row>=3) return;
+    if(c==2) {
+        if(row<3) {
+            nav.routed|=1u<<(tile-1);
+            focus_open(row);
+        }
+        return;
+    }
     if(selector_disabled(tile-1)) return;
 #endif
     static const unsigned centers[]={181,305,428,551};
@@ -253,7 +291,7 @@ static void slide(unsigned x,unsigned y,unsigned pressed) {
     int pos;
     if(pressed) {
         if(x>=1024 || y>=682) return;
-        if(!editor.moved && dx>-12 && dx<12) {
+        if(!editor.moved && dx>-18 && dx<18) {
             int dy=(int)screen.last_y-(int)y;
             if(dy>35 || dy<-35) editor.tracking=0;
             return;
@@ -290,17 +328,24 @@ static void slide(unsigned x,unsigned y,unsigned pressed) {
     if(changed || !pressed) invalidate();
 }
 static void focus_contact(unsigned x,unsigned y) {
-    if(y<HEADER) {
-    #ifdef GFX_LIVE_PREVIEW
-    if(live_report.pager.dial) {
-        if(x<250) {
-            live_report.pager.dial=screen.field=0;
+#ifdef GFX_LIVE_PREVIEW
+    if(live_report.shot.modal!=FOCUS) return;
+    struct FocusInput *a=&live_report.af;
+    if(y<HEADER && x<250) {
+        live_report.shot.modal=a->pending=a->error=0;
+        invalidate();
+    } else if(y>=STRIP_TOP && y<STRIP_BOTTOM) {
+        unsigned key=focus_key(a->group),col=focus_hit(key,x,y);
+        if(col<focus_visible(key)) focus_select(a->first+col);
+        else if(key==AF_SUBJECT) {
+            if(x<STRIP_LEFT && a->first) --a->first;
+            if(x>=STRIP_LEFT+STRIP_W && a->first<2) ++a->first;
             invalidate();
         }
-        return;
     }
-#endif
-    if(x<250) route(64,40);
+#else
+    if(y<HEADER) {
+        if(x<250) route(64,40);
         return;
     }
     unsigned item=screen.item;
@@ -320,6 +365,7 @@ static void focus_contact(unsigned x,unsigned y) {
     editor.valid=1;
     ++editor.picks;
     route(centers[col],item==AF_AREA?205:498);
+#endif
 }
 #ifdef GFX_LIVE_PREVIEW
 /* Focus, category and Back taps previously forwarded the press before
@@ -354,7 +400,10 @@ static void down(unsigned x,unsigned y) {
         screen.held=2;
         return;
     }
-    if(m->target || m->hold) { screen.held=2; return; }
+    if((m->target || m->hold) &&
+       !(m->hold && (screen.page==SELECT_PAGE || screen.page==WB_PAGE) && m->page!=screen.page)) {
+        screen.held=2; return;
+    }
     if(live_report.pager.remaining && (screen.page==HOME || screen.page==MAIN)) {
         page_begin();
         return;
@@ -388,7 +437,14 @@ static void down(unsigned x,unsigned y) {
     if(screen.page==WB_PAGE) {
         struct White *w=&live_report.white;
         screen.held=2;
-        if(w->hold || w->busy) return;
+        if(w->busy) return;
+        if((w->target || w->hold || m->hold) && y<96 && x<220) {
+            w->target=w->edit=0;
+            screen.held=5;
+            w->axis=4;
+            return;
+        }
+        if(w->hold) return;
         if(scroll_active() && (y<96 || x>=WB_SPLIT)) {
             scroll_cancel();
             invalidate();
@@ -440,7 +496,13 @@ static void down(unsigned x,unsigned y) {
     if(screen.page==FOCUS) {focus_contact(x,y);return;}
     screen.field=0;
     if(x>=18 && x<142 && y>=58 && y<161) route(896,181);
-    else if(x>=148 && x<311 && y>=58 && y<161) route(384,181);
+    else if(x>=148 && x<311 && y>=58 && y<161) {
+#ifdef GFX_LIVE_PREVIEW
+        focus_open(0);
+#else
+        route(384,181);
+#endif
+    }
     else if(x>=312 && x<444 && y>=58 && y<161) {
         nav.category=2;
         editor.hub=1;
@@ -451,7 +513,7 @@ static void down(unsigned x,unsigned y) {
         if(selector_disabled(selectors[FILM].slot)) return;
 #endif
         route(896,305);
-    } else if(x>=864 && x<932 && y>=487 && y<555) {
+    } else if(x>=820 && x<1005 && y>=487 && y<555) {
 #ifdef GFX_LIVE_PREVIEW
         if(selector_disabled(selectors[SIZE].slot)) return;
 #endif

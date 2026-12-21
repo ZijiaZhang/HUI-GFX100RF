@@ -70,6 +70,22 @@ static void test_adjust_flow(void) {
     nav_root(HOME);
     nav_grid();
     adjust_category(1,2);
+    /* The display can change outputs while the original Q menu is
+       active. Keep the tap for that menu and let Back cancel a queued edit. */
+    adjust_tap_row(5,BODY_MF_ASSIST);
+    output=0;
+    for(unsigned i=0;i<5;++i) adjust_poll();
+    assert(a->request==ADJUST_OPEN && !mock_adjust.writes);
+    output=1;
+    adjust_scan(ADJUST_PAGE);
+    level_tap(650,WHEEL_MID-WHEEL_STEP);
+    settings_busy=1;
+    for(unsigned i=0;i<5;++i) adjust_poll();
+    assert(a->request && !mock_adjust.writes);
+    level_tap(56,46);
+    adjust_scan(CATEGORY);
+    settings_busy=0;
+    assert(!mock_adjust.writes && !live_report.adjust_wait);
     /* Microprism disables both peaking controls. Re-enabling Peaking
        restores the colour and strength stored together under key 2261. */
     adjust_enter(5,BODY_MF_ASSIST,3);
@@ -104,6 +120,20 @@ static void test_adjust_flow(void) {
         assert(a->error==BODY_PEAK_COLOR+1 && a->failed==failed+dropped+1);
         assert(a->written==accepted && mock_adjust.writes==writes+dropped);
         assert(a->values[BODY_PEAK_COLOR]==2 && a->verified[BODY_PEAK_COLOR]==3);
+        /* Only the body may publish a delayed change. The shared colour
+           and strength must both refresh without issuing another write. */
+        if(dropped) {
+            mock_body_param(2261)->index=3;
+            mock_adjust.peak_busy=1;
+        }
+        for(unsigned t=0;t<16;t++) adjust_poll();
+        assert(a->error && live_report.adjust_retry);
+        mock_adjust.peak_busy=0;
+        for(unsigned t=16;t<64;t++) adjust_poll();
+        assert(!live_report.adjust_retry && mock_adjust.writes==writes+dropped);
+        if(dropped) assert(!a->error && a->values[BODY_PEAK_COLOR]==1 &&
+                          a->values[BODY_PEAK_STRENGTH]==1);
+        else assert(a->error && a->values[BODY_PEAK_COLOR]==2);
     }
 
     adjust_category(6,POWER_MENU);

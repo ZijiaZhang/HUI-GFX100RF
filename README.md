@@ -2,9 +2,21 @@
 
 为 FUJIFILM GFX100RF 1.14 设计的拍照取景界面和触控菜单，交互参考 Hasselblad User Interface。短按 Q 进入控制屏，点数值调节曝光，向左滑进入主菜单。界面默认英文，可跟随机身切换为简体中文。
 
-**v0.1.0-beta.2 预发布版**　[下载生成包](https://github.com/ZijiaZhang/HUI-GFX100RF/releases/tag/v0.1.0-beta.2) · [生成与试用说明](Usage.md) · [版本说明](release/beta.2.md) · [权利与来源](NOTICE.md)
+**v0.1.0-beta.3 预发布版**　[下载生成包](https://github.com/ZijiaZhang/HUI-GFX100RF/releases/tag/v0.1.0-beta.3) · [安装与试用](Usage.md) · [版本说明](release/beta.3.md) · [权利与来源](NOTICE.md)
 
-生成包提供 HUI 界面资源、源码和本机构建脚本。用户自行准备原厂 DAT，电脑离线生成并校验 SD 文件。项目与富士、哈苏无隶属关系。实验版本尚未完成真机验证，使用前请备份数据。
+本版已在 GFX100RF 1.14 真机上试用。请先备份照片和机身设置，使用单独的 FAT32 测试卡。项目与富士、哈苏无隶属关系。
+
+## 从 SD 卡试用
+
+下载发布页中的 Windows x64 生成包，自备原厂 1.14 的 `GXUP0008.DAT`。在电脑上生成并校验两份启动文件后，将它们复制到测试卡根目录。已安装 1.14 的机身无需再次升级。详细步骤见[使用说明](Usage.md)。
+
+**从 beta.2 更新**时，请把新版解压到新目录。可以复用已准备好的工具和原厂 DAT。重新生成后，同时替换卡上的 `ffboot.bin` 和 `marble_init.bin`。
+
+## beta.3 的触控变化
+
+- **对焦**　在 Q 页点对焦区域图标，再点图标或文字即可切换区域。点标题或右箭头打开独立选择页。下方可设置脸眼和主体识别，两项状态会一起刷新。
+- **选择反馈**　对焦选项在机身确认后高亮。胶片模拟和白平衡列表用橙色短线标出正在应用的选项。机身拒绝对焦设置或响应超时时，界面会提示未应用。
+- **滚轮和列表**　滚动时预览，点高亮项确认。减少手指轻微移动导致的漏点，修复连续点选后显示旧值的问题。
 
 ## 开发环境
 
@@ -23,11 +35,11 @@ wsl.exe -d Ubuntu-24.04 --exec bash native/test_host.sh
 
 ## 构建与复核
 
-将本机的原厂 1.14 更新包放在 `firmware/GXUP0008.DAT`。使用未占用的导出目录。脚本使用 LLVM 18、Windows 版 PySide6 和固定版本的 FujiMod。
+要复现本版，请检出 [v0.1.0-beta.3](https://github.com/ZijiaZhang/HUI-GFX100RF/tree/v0.1.0-beta.3)，将本机的原厂 1.14 更新包放在 `firmware/GXUP0008.DAT`。使用未占用的导出目录。脚本使用 LLVM 18、Windows 版 PySide6 和固定版本的 FujiMod。
 
 ```powershell
 wsl.exe -d Ubuntu-24.04 --exec bash native/prepare.sh
-wsl.exe -d Ubuntu-24.04 --exec python3 -B native/card/build.py --live-preview --export-live .work/beta2/assets
+wsl.exe -d Ubuntu-24.04 --exec python3 -B native/card/build.py --live-preview --export-live .work/build/assets
 .\.venv\Scripts\python.exe -X utf8 -B native/card/live/test_design.py
 wsl.exe -d Ubuntu-24.04 --exec bash native/test_live.sh
 ```
@@ -35,8 +47,8 @@ wsl.exe -d Ubuntu-24.04 --exec bash native/test_live.sh
 构建在 `sd/` 下生成本机测试文件。导出前会比对[两份启动文件的摘要](native/card/live/profile.json)。只有与本版一致的构建才能导出。若要重新打包，请在干净、完整的 Git 检出目录中运行以下命令。
 
 ```powershell
-.\.venv\Scripts\python.exe -B release/package.py .work/beta2/assets .work/beta2/HUI-GFX100RF-v0.1.0-beta.2-Windows-WSL-x64.zip
-wsl.exe -d Ubuntu-24.04 --exec python3 -B release/test_package.py .work/beta2/HUI-GFX100RF-v0.1.0-beta.2-Windows-WSL-x64.zip firmware/GXUP0008.DAT
+.\.venv\Scripts\python.exe -B release/package.py .work/build/assets .work/build/HUI-GFX100RF-dev-Windows-WSL-x64.zip
+wsl.exe -d Ubuntu-24.04 --exec python3 -B release/test_package.py .work/build/HUI-GFX100RF-dev-Windows-WSL-x64.zip firmware/GXUP0008.DAT
 ```
 
 打包程序按[已审查的资源摘要](release/assets.json)和版本库中的源码清单取文件。它不会打包本机 DAT、启动文件、开发工具、字体原件或模拟器。请保留 [GPLv2](LICENSE) 及 [OFL 1.1](notices/NotoSansSC-OFL.txt) 声明。

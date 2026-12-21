@@ -13,7 +13,7 @@ struct MockIsoParam {
 static struct MockAdjust {
     struct MockBodyParam body[9];
     struct MockIsoParam iso[3];
-    unsigned selector,deny,drop,writes,last;
+    unsigned selector,deny,drop,writes,last,peak_busy;
 } mock_adjust;
 
 static void reset_adjust_mock(void) {

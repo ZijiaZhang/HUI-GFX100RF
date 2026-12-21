@@ -104,6 +104,10 @@ _CAMERA = {
     "grid": _FRAME + _line("M23 12V52 M41 12V52 M5 25H59 M5 39H59"),
     "focusarea": _AF_CORNERS + "".join(
         _dot(x, y, 2.4) for y in (23, 32, 41) for x in (20, 32, 44)),
+    "focuswide": _AF_CORNERS + _rect(25, 25, 14, 14, 1) + _line(
+        "M18 26L12 32L18 38 M46 26L52 32L46 38"),
+    "focusall": _AF_CORNERS + "".join(
+        _dot(x, y, 2.2) for y in (23, 32, 41) for x in (14, 23, 32, 41, 50)),
     "crosshair": _ring(r=18) + _line("M32 6V21 M32 43V58 M6 32H21 M43 32H58"),
     "flash": _line("M35 4L13 36H30L26 60L51 25H34L42 4Z"),
     "histogram": _line("M5 8V54H60") + _fill(

@@ -127,6 +127,10 @@ unsigned drive_slot(unsigned row);
 static inline unsigned option_count(unsigned row) {
     return row==1?2:row==3 || row==4?3:row==5?4:0;
 }
+/* The native shutter-on-touch mode (1) has no entry in this picker. */
+static inline unsigned touch_row(unsigned code) {
+    return code==1?~0u:code?code-1:0;
+}
 int drive_menu_ready(void);
 /* The rear LCD keeps its parent menu while the camera switches between
    Q and DRIVE. Only the native menu can accept a setting change. */
@@ -214,6 +218,14 @@ struct LiveReport {
         int offset;
         uint8_t values[224],locked[224];
     } fields;
+    /* Append only. Keep the preceding simulator diagnostics at their original offsets. */
+    unsigned focus_choices,focus_delay;
+    uint8_t settings_retry,adjust_retry,adjust_target,selector_delay;
+    unsigned picture_status;
+    struct FocusInput {
+        unsigned group,first,pending,age,sent,error;
+    } af;
+    unsigned adjust_wait,shot_wait;
 };
 _Static_assert(offsetof(struct LiveReport,activity)==0xb48,"activity diagnostics ABI");
 _Static_assert(offsetof(struct LiveReport,settings)==0x9f4,"settings diagnostics ABI");
@@ -223,6 +235,10 @@ _Static_assert(offsetof(struct LiveReport,selector)==0x648,"selector diagnostics
 _Static_assert(offsetof(struct LiveReport,shot)==0x5a4,"shooting diagnostics ABI");
 _Static_assert(offsetof(struct LiveReport,spirit.sample)==0x4c0,"simulator pose ABI");
 extern struct LiveReport live_report;
+/* Area, face/eye and subject row plus one, in a single snapshot. Zero is unknown. */
+static inline unsigned focus_choice(unsigned group) {
+    return ((__atomic_load_n(&live_report.focus_choices,__ATOMIC_ACQUIRE)>>(4*group))&15u)-1u;
+}
 static inline void menu_activity(void) {
     __atomic_store_n(&live_report.activity.requested,1,__ATOMIC_RELEASE);
 }

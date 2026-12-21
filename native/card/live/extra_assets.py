@@ -97,7 +97,14 @@ def extra(label):
         )
     ):
         label(f"D_OPT_{i}", code, 20 if i else 16, 600, latin=True)
+    # Meter, drive, touch, level and active profile in parent-list type.
+    # Share glyphs with the catalogue, keeping small captions in the pickers.
+    current = shooting[1:5] + shooting[6:12] + shooting[14:17] + titles[1:3]
+    current += [(f"C{i}", f"C{i}") for i in range(1, 8)] + [("None", "无")]
     for language in range(2):
+        for i, item in enumerate(current):
+            size = 39 if language and item[0] != item[1] else 48
+            label(f"D_CURRENT_{language}_{i}", item[language], size, 600, latin=False)
         for i, item in enumerate(shooting):
             name = f"D_SH_{language}_{i}"
             if 17 <= i <= 23 or 32 <= i <= 35:

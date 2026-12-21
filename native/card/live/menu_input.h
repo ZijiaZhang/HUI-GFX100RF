@@ -47,7 +47,8 @@ void menu_drag(unsigned x,unsigned y,int pressed) {
     if(pressed) {
         int dx=(int)x-(int)screen.last_x,dy=(int)y-(int)screen.last_y;
         int ax=dx<0?-dx:dx,ay=dy<0?-dy:dy;
-        if(m->kind!=MENU_SCROLL && ax<12 && ay<12) return;
+        int slop=screen.page==FOCUS || editor.hub?32:18;
+        if(m->kind!=MENU_SCROLL && ax<slop && ay<slop) return;
         if(m->kind==MENU_SCROLL || (ay>=ax && screen.page==CATEGORY &&
            !editor.hub && screen.last_y>=CATEGORY_TOP && category_limit(nav.category))) {
             m->kind=MENU_SCROLL;

@@ -3,10 +3,13 @@
 extern void stock_menu_snapshot(unsigned action);
 enum { TIMER_KEY=2175, TOUCH_KEY=282, TIMER_SELECT=13, NAVIGATE=14, DRIVE_ENTER=15, DRIVE_OPTION=16 };
 
-static int photo_root(void) {
-    return in_menu() && live_word(0x20f0e08)==1 && live_word(0x20f0e04)==1 &&
-           live_word(0x21217c8)==1 && live_word(0x28e76e4)==1 && live_word(0x28e76f8)==10 &&
+static int photo_owner(void) {
+    return in_menu() && live_word(0x28e76e4)==1 && live_word(0x28e76f8)==10 &&
            live_word(0x28e7700)==16 && photo_program();
+}
+static int photo_root(void) {
+    return photo_owner() && live_word(0x20f0e08)==1 && live_word(0x20f0e04)==1 &&
+           live_word(0x21217c8)==1;
 }
 
 #include "interval_input.h"
@@ -93,6 +96,13 @@ void shoot_move(unsigned x,unsigned y,int pressed) {
         __atomic_store_n(&s->command,a,__ATOMIC_RELEASE);
 }
 
+/* The menu can advance before the active self-timer changes. Publish the
+   active row (10 s, 2 s, Off) even when the last write was rejected. */
+static unsigned timer_row(void) {
+    unsigned active=live_word(0x2849590);
+    return active==1?0:active==4?1:active==0?2:~0u;
+}
+
 static int shoot_set(unsigned key,unsigned index) {
     if((key==TOUCH_KEY && (index>3 || index==1)) || (key==TIMER_KEY && index>2))
         return 0;
@@ -102,8 +112,7 @@ static int shoot_set(unsigned key,unsigned index) {
     stock_param_set(key,index);
     unsigned stored=key==TIMER_KEY?2-index:index;
     if(stock_param_get(key)!=index || stock_setting(key,0)!=stored) return 0;
-    static const unsigned char timer[]={1,4,0};
-    return key==TIMER_KEY?live_word(0x2849590)==timer[index]:live_word(0x28e4f44)==index;
+    return (key==TIMER_KEY?timer_row():live_word(0x28e4f44))==index;
 }
 
 static void shoot_apply(struct Shooting *s,unsigned action) {
@@ -151,7 +160,7 @@ static void shoot_apply(struct Shooting *s,unsigned action) {
         if(op==DRIVE_OPTION && drive) ok=drive_option(s->drive,row);
         if(op==DRIVE_PAGE && drive) ok=drive_commit(row);
         if(ok && drive && (drive_read()!=s->drive || drive_slot(s->drive)!=s->drive_slot ||
-                           stock_param_get(TIMER_KEY)!=s->timer)) {
+                           timer_row()!=s->timer)) {
             /* DRIVE keeps an undo record for all its submenus. BACK restores
                that record, including unrelated speed and timer selections.
                After an accepted edit start the next transaction from the
@@ -173,6 +182,11 @@ static void shoot_poll(void) {
     drive_poll();
     unsigned cmd=__atomic_load_n(&s->command,__ATOMIC_ACQUIRE);
     if(cmd && live_report.drive_pending!=DRIVE_OPENING) {
+        /* A transient output change can precede LCD presentation. Do not
+           lose a same-page touch or replay it after leaving photo Q. */
+        if(screen.page==editor.origin && photo_owner() && !photo_root() &&
+           ++live_report.shot_wait<32) return;
+        live_report.shot_wait=0;
         __atomic_store_n(&s->command,0,__ATOMIC_RELEASE);
         shoot_apply(s,cmd);
     }
@@ -181,9 +195,9 @@ static void shoot_poll(void) {
     int drive=(screen.page==DRIVE_PAGE || screen.page==INTERVAL_PAGE) && drive_menu_ready();
     if(!drive && !photo_root()) return;
     struct ExposureValue ev=live_exposure_value();
-    unsigned meter=metering_read(),mode=drive_read(),timer=stock_param_get(TIMER_KEY);
+    unsigned meter=metering_read(),mode=drive_read(),timer=timer_row();
     unsigned touch=live_word(0x28e4f44);
-    unsigned slot=drive && option_count(mode)?drive_slot(mode):~0u;
+    unsigned slot=option_count(mode)?drive_slot(mode):~0u;
     unsigned electronic=live_word(0x28494cc)==1;
     if(live_report.meter_valid!=ev.meter_valid || live_report.meter10!=ev.meter10 ||
        s->drive_slot!=slot || live_report.electronic!=electronic ||

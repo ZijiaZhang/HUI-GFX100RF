@@ -188,7 +188,7 @@ void gfx_menu(uint32_t *p,unsigned category,const unsigned *selected) {
                 about_body(p,dx,y,english);
 #endif
                 ink(p,IMG_D_VERSION,972+dx,y,RIGHT,DIM_TEXT);
-            }
+            } else preference_value(p,action,(arrow?918:972)+dx,y);
         } else {
             unsigned index=native_row(category,row);
             int locked=category==1 && index==3 && selected &&
@@ -202,7 +202,7 @@ void gfx_menu(uint32_t *p,unsigned category,const unsigned *selected) {
                 if((category==3 && row<=1) || (category==COLOR_MENU && row==COLOR_DR_ROW) ||
                    category==7 || category==8)
                     arrow=0;
-                selector_value(p,(arrow?918:972)+dx,y,category,begin+row);
+                selector_value(p,(arrow?918:972)+dx,y,category,begin+index);
             }
         }
         if(arrow) for(int j=-15;j<=15;++j)

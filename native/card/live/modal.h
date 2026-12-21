@@ -158,6 +158,7 @@ void white_dialog(uint32_t *p) {
         int current=row==editor.cursor;
         int tone=current?ON_ACCENT:WHITE_TEXT;
         if(current) rect(p,40,y-WB_STEP/2,452,WB_STEP,SELECTION_BG);
+        if((w->target&255)==row+1) rect(p,42,y-27,5,54,ORANGE);
         white_sign(p,row,90,y,tone);
         ink(p,(gfx_english()?IMG_D_WB_0_0:IMG_D_WB_1_0)+row,146,y,LEFT,tone);
     }

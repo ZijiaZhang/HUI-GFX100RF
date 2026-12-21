@@ -72,10 +72,10 @@ static void routes(void) {
     tap(18,58,896,181); tap(141,160,896,181);    /* white balance */
     tap(229,110,384,181);
     tap(665,414,896,305); tap(1004,482,896,305); /* film */
-    tap(864,487,384,305); tap(931,554,384,305);  /* image size */
+    tap(820,487,384,305); tap(900,514,384,305); tap(1004,554,384,305); /* crop, size, value */
     assert(!screen.field && !screen.applied);
     ignored(17,58); ignored(142,160); ignored(664,414); ignored(1005,482);
-    ignored(863,487); ignored(932,554); ignored(968,515);
+    ignored(819,487); ignored(1005,554); ignored(968,555);
     ignored(1024,200); ignored(450,682);
     const unsigned boxes[][5]={
         {0,164,511,410,IRIS},{512,164,1023,410,SPEED},

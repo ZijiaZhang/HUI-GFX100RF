@@ -307,6 +307,11 @@ def bake_menu(symbol, label, encode, *, live=False):
     )
     for i, word in enumerate(english):
         label(f"D_AF_NAME_EN_{i}", word, 20, 500)
+    if live:
+        # Parent values use the settings list type size, not the small tile captions.
+        for suffix, words, size in (("", choices, 39), ("_EN", english, 48)):
+            for i, word in enumerate(words):
+                label(f"D_AF_VALUE{suffix}_{i}", word, size, 600, latin=False)
     label("D_OBJECTS_EN", "Animals & Vehicles", 22, 500)
     label("D_OBJECTS", "动物与交通工具", 22, 500, latin=False)
     from card.focus_assets import bake_focus_icons

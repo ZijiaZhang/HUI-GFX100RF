@@ -244,7 +244,12 @@ static void test_settings_pages(void) {
     reset_settings_mock(1);
     level_tap(634,136);
     nav_root(CATEGORY);
+    settings_busy=1;
     settings_poll();
+    assert(live_report.fields.category!=3);
+    settings_busy=0;
+    settings_poll();
+    assert(live_report.fields.category==3);
     unsigned total=0,options=0;
     for(unsigned g=0;g<SETTING_GROUPS;g++) {
         settings_open_group(g);
@@ -327,6 +332,36 @@ static void test_settings_pages(void) {
     settings_open_group(0);
     settings_poll();
     nav_root(SETTINGS_PAGE);
+    pending=2;
+    settings_poll();
+    assert(live_report.fields.category==3);
+    /* Small horizontal panel jitter must not turn a row tap into a swipe. */
+    int row4=SETTINGS_TOP+3*SETTINGS_STEP+SETTINGS_STEP/2;
+    contact(1,510,row4);
+    contact(1,524,row4);
+    contact(0,0,0);
+    assert(p->request==4);
+    for(unsigned t=0;t<10;++t) settings_poll();
+    assert(p->request==4 && p->depth==1 && live_report.fields.category==3);
+    pending=1;
+    settings_poll();
+    assert(!p->request && p->depth==2 && !p->current);
+    /* The neighbouring wheel value remains the tap target after a
+       14-unit nudge. A drag here would snap back to the previous row. */
+    assert(live_report.fields.wheel);
+    contact(1,650,WHEEL_MID+WHEEL_STEP);
+    contact(1,650,WHEEL_MID+WHEEL_STEP+14);
+    contact(0,0,0);
+    assert(p->request==2);
+    settings_busy=1;
+    for(unsigned t=0;t<10;++t) settings_poll();
+    assert(p->request==2 && !mock_settings.writes);
+    settings_busy=0;
+    settings_poll();
+    assert(!p->request && p->depth==1 && p->values[3]==1 && mock_settings.writes==1);
+    *mock_setting(268)=0;
+    mock_settings.writes=0;
+    settings_load(p);
     settings_step(4);
     assert(p->depth==2 && p->current==0);
     mock_settings.deny=268;
@@ -342,15 +377,28 @@ static void test_settings_pages(void) {
     settings_step(1);
     assert(p->failures==1 && mock_settings.writes==1 && p->values[3]==1);
     mock_settings.drop=0;
+    /* A late readback refreshes the nested list and its shared cache. */
+    *mock_setting(268)=0;
+    for(unsigned t=0;t<16;t++) settings_poll();
+    assert(!p->error && !p->values[3] && !live_report.fields.values[3]);
+    assert(mock_settings.writes==1 && !live_report.settings_retry);
+    *mock_setting(268)=1;
+    settings_load(p);
     settings_step(4);
     mode=8;
     settings_step(1);
     mode=49;
+    settings_poll();
+    assert(live_report.fields.category==3);
     assert(mock_settings.writes==1 && p->depth==2);
     settings_busy=1;
     settings_request(1);
-    for(int i=0;i<8;i++) settings_poll();
-    assert(!p->request && p->blocked==3 && mock_settings.writes==1);
+    for(int i=0;i<32;i++) settings_poll();
+    assert(!p->request && p->blocked==3 && p->error && mock_settings.writes==1);
+    assert(p->depth==1 && live_report.fields.category==3);
+    settings_busy=0;
+    settings_step(4);
+    settings_busy=1;
     settings_request(1);
     settings_poll();
     assert(p->request);
@@ -364,6 +412,20 @@ static void test_settings_pages(void) {
     nav_root(CATEGORY);
     live_report.category_y=category_limit(3);
     int previous=live_report.category_y;
+    /* A missing output must not write or retain the proposed value.
+       Return to the same cached row and keep the scroll position. */
+    level_tap(460,1196-previous);
+    settings_poll();
+    nav_root(SETTINGS_PAGE);
+    assert(p->depth==2 && live_report.fields.direct && p->item==3);
+    level_tap(650,WHEEL_MID-WHEEL_STEP);
+    target=2;
+    for(unsigned t=0;t<32;t++) settings_poll();
+    assert(!p->request && !p->depth && p->error && mock_settings.writes==1);
+    assert(live_report.fields.category==3 && !live_report.shot.modal);
+    target=1;
+    nav_root(CATEGORY);
+    assert(live_report.category_y==previous && *mock_setting(268)==1);
     level_tap(460,1196-previous);
     settings_poll();
     nav_root(SETTINGS_PAGE);
@@ -374,6 +436,33 @@ static void test_settings_pages(void) {
     nav_root(CATEGORY);
     assert(live_report.category_y==previous && *mock_setting(268)==0);
     unsigned old=*mock_setting(225);
+    unsigned before=mock_settings.writes;
+    /* A real owner change during a pending LCD swap cancels the request. */
+    level_tap(330,1400-previous);
+    pending=2;
+    settings_poll();
+    assert(p->request==SETTINGS_FIELD);
+    depth=2;
+    settings_poll();
+    depth=1;
+    pending=1;
+    settings_poll();
+    assert(!p->request && live_report.fields.category==3 && mock_settings.writes==before);
+    assert(*mock_setting(225)==old);
+    mock_settings.drop=225;
+    level_tap(330,1400-previous);
+    settings_poll();
+    assert(p->error && mock_settings.writes==before+1);
+    unsigned cached=live_report.fields.values[5];
+    mock_settings.drop=0;
+    *mock_setting(225)=1-old;
+    settings_busy=1;
+    for(unsigned t=0;t<64;t++) settings_poll();
+    assert(live_report.fields.values[5]==cached);
+    settings_busy=0;
+    for(unsigned t=0;t<16;t++) settings_poll();
+    assert(!p->error && live_report.fields.values[5]!=cached && mock_settings.writes==before+1);
+    old=*mock_setting(225);
     level_tap(330,1400-previous);
     settings_poll();
     nav_root(CATEGORY);
@@ -400,6 +489,20 @@ static void grid_edges(void) {
     assert(menu_command(0,1));
     nav_root(CATEGORY);
     assert(nav.category==11 && screen.remapped==before);
+    /* General now owns Custom Profiles. A busy scan must not cache a
+       provisional value. Follow subsequent changes while still open. */
+    struct Selector *s=&live_report.selector;
+    qtest.descriptor=226;
+    qtest.readback=6;
+    settings_busy=1;
+    selector_poll();
+    assert(s->category!=11);
+    settings_busy=0;
+    selector_poll();
+    assert(s->category==11 && s->parent[CUSTOM]==6);
+    qtest.readback=7;
+    selector_ticks(32);
+    assert(s->parent[CUSTOM]==7);
     level_tap(56,46);
     nav_root(MAIN);
 }
@@ -413,6 +516,190 @@ static void color_readback(void) {
     assert(s->parent[HIGHLIGHT]==9 && s->parent[SHADOW]==4);
 }
 
+/* The camera stays on the photo Q root while the focus picker is open.
+   A tap must only queue a request. Only the switch scan can change it. */
+static void focus_open_test(unsigned x,unsigned y,unsigned group) {
+    unsigned writes=focus_writes;
+    level_tap(x,y);
+    nav_root(FOCUS);
+    selector_ticks(16);
+    assert(screen.depth==1 && screen.item==10 && live_report.af.group==group);
+    assert(!live_report.af.pending && focus_writes==writes && !live_report.menu.target);
+}
+
+static void focus_apply_test(unsigned page,unsigned x,unsigned y,unsigned group,
+                             unsigned row,unsigned code) {
+    unsigned writes=focus_writes,old=focus_choice(group);
+    level_tap(x,y);
+    assert(live_report.af.pending && focus_writes==writes && focus_choice(group)==old);
+    selector_ticks(32);
+    assert(!live_report.af.pending && !live_report.af.error && focus_writes==writes+1);
+    assert(mock_focus[group]==code && focus_choice(group)==row);
+    nav_root(page);
+    assert(!live_report.menu.target && !qtest.down);
+}
+
+static void focus_home_test(void) {
+    unsigned writes=focus_writes;
+    focus_open_test(229,110,0);
+    check_dial_start(3);
+    /* A small movement within Zone and a bad lift coordinate are a tap.
+       A busy camera postpones the write, and a delayed readback must
+       change the highlight without a second tap or a second write. */
+    focus_drop=AF_AREA;
+    settings_busy=1;
+    contact(1,408,315); contact(1,428,315); contact(0,65535,65535);
+    selector_ticks(3);
+    assert(live_report.af.pending && focus_writes==writes && focus_choice(0)==3);
+    settings_busy=0;
+    selector_ticks(8);
+    assert(live_report.af.pending && focus_writes==writes+1 && focus_choice(0)==3);
+    level_tap(408,315);
+    selector_ticks(8);
+    assert(live_report.af.pending && focus_writes==writes+1);
+    mock_focus[0]=3;
+    selector_ticks(32);
+    assert(!live_report.af.pending && !live_report.af.error);
+    assert(focus_writes==writes+1 && focus_choice(0)==1);
+    nav_root(FOCUS);
+    /* A dropped write eventually unlocks the picker. Denial must not
+       call the setter, even if the user taps the same position again. */
+    level_tap(201,315);
+    selector_ticks(512);
+    assert(!live_report.af.pending && live_report.af.error && focus_choice(0)==1);
+    assert(focus_writes==writes+2);
+    mock_focus[0]=2;
+    selector_ticks(16);
+    assert(!live_report.af.error && focus_choice(0)==0 && focus_writes==writes+2);
+    mock_focus[0]=3;
+    selector_ticks(16);
+    focus_drop=0;
+    focus_deny=AF_AREA;
+    level_tap(201,315);
+    selector_ticks(32);
+    assert(!live_report.af.pending && live_report.af.error && focus_choice(0)==1);
+    assert(focus_writes==writes+2);
+    focus_deny=0;
+    level_tap(201,315);
+    depth=2;
+    selector_ticks(1);
+    depth=1;
+    selector_ticks(16);
+    assert(!live_report.af.pending && live_report.af.error && focus_writes==writes+2);
+    /* Replace a pending tap before the next scan, and never write the
+       same option twice just because the user tapped it again. */
+    level_tap(201,315);
+    focus_apply_test(FOCUS,616,411,0,2,0);
+    level_tap(616,315);
+    selector_ticks(32);
+    assert(!live_report.af.pending && !live_report.af.error && focus_writes==writes+3);
+    /* Back before the switch scan must not apply the outstanding tap. */
+    level_tap(201,315);
+    assert(live_report.af.pending);
+    level_tap(56,46);
+    nav_root(HOME);
+    selector_ticks(32);
+    assert(!live_report.af.pending && focus_writes==writes+3 && focus_choice(0)==2);
+}
+
+static void focus_readback(void) {
+    unsigned events=qtest.events,remaps=screen.remapped;
+    mock_focus[0]=7; mock_focus[1]=4; mock_focus[2]=7;
+    live_report.focus_delay=0;
+    selector_poll();
+    assert(focus_choice(0)==3 && focus_choice(1)==4 && focus_choice(2)==6);
+    focus_home_test();
+    unsigned reads=focus_reads;
+    mock_focus[0]=7;
+    settings_busy=1;
+    selector_poll();
+    assert(focus_reads==reads);
+    settings_busy=0;
+    selector_poll();
+    assert(focus_choice(0)==3);
+    mock_focus[0]=3;
+    selector_ticks(16);
+    assert(focus_choice(0)==1);
+    /* Q must also notice a delayed film/size update with no new touch. */
+    live_report.selector.parent[FILM]=selector_code(FILM,5);
+    live_report.selector.parent[SIZE]=selector_code(SIZE,1);
+    selector_ticks(16);
+    assert(live_report.picture_status==((5u<<8)|1));
+    level_tap(377,110);
+    nav_root(CATEGORY);
+    assert(editor.hub && nav.category==2);
+    static const unsigned area[]={2,3,0,7};
+    for(unsigned i=0;i<4;i++)
+        focus_apply_test(CATEGORY,224+192*i,(i&1)?309:232,0,i,area[i]);
+    assert(editor.hub);
+    focus_open_test(915,232,0);
+    check_dial_start(3);
+    assert(menu_command(-1,0) && live_report.menu.selected==2);
+    assert(menu_command(0,1));
+    selector_ticks(32);
+    assert(focus_choice(0)==2 && mock_focus[0]==0 && !live_report.af.error);
+    level_tap(56,46);
+    nav_root(CATEGORY);
+    focus_open_test(512,130,0);
+    check_dial_start(2);
+    level_tap(56,46);
+    nav_root(CATEGORY);
+    focus_open_test(247,483,1);
+    for(unsigned i=0;i<5;i++) focus_apply_test(FOCUS,180+166*i,315,1,i,i);
+    level_tap(56,46);
+    nav_root(CATEGORY);
+    focus_open_test(699,483,2);
+    assert(live_report.af.first==2);
+    check_dial_start(4);
+    unsigned writes=focus_writes;
+    for(unsigned i=0;i<2;i++) {
+        level_tap(74,316);
+        nav_root(FOCUS);
+        assert(live_report.af.first==1-i && focus_choice(2)==6 && focus_writes==writes);
+    }
+    for(unsigned i=0;i<5;i++) focus_apply_test(FOCUS,180+166*i,315,2,i,i);
+    for(unsigned i=5;i<7;i++) {
+        level_tap(950,316);
+        nav_root(FOCUS);
+        assert(live_report.af.first==i-4);
+        focus_apply_test(FOCUS,844,411,2,i,i==6?7:i);
+    }
+    level_tap(56,46);
+    nav_root(CATEGORY);
+    assert(editor.hub);
+    for(unsigned i=0;i<7;i++) {
+        mock_focus[0]=area[i%4]; mock_focus[1]=i%5; mock_focus[2]=i==6?7:i;
+        selector_ticks(16);
+        assert(focus_choice(0)==i%4 && focus_choice(1)==i%5 && focus_choice(2)==i);
+        nav_root(CATEGORY);
+    }
+    level_tap(56,46);
+    nav_root(HOME);
+    /* A partially visible subject row still owns a tap at y=664.
+       A short drag cancels, while a full edge swipe keeps its Q action. */
+    nav.category=2;
+    live_report.category_y=0;
+    nav_root(CATEGORY);
+    contact(1,480,664); contact(1,480,610); contact(0,0,0);
+    nav_root(CATEGORY);
+    assert(!live_report.menu.target && !live_report.input.request);
+    focus_open_test(480,664,2);
+    level_tap(56,46);
+    nav_root(CATEGORY);
+    contact(1,480,664); contact(1,480,440); contact(0,0,0);
+    assert(!live_report.menu.target && live_report.input.request==EDGE_OUT);
+    live_report.input.request=0;
+    nav.category=0;
+    nav_root(HOME);
+    mock_focus[0]=1; mock_focus[1]=5; mock_focus[2]=6;
+    selector_ticks(16);
+    for(unsigned j=0;j<3;j++) assert(focus_choice(j)==~0u);
+    assert(qtest.events==events && screen.remapped==remaps && !live_report.menu.target);
+    mock_focus[0]=7; mock_focus[1]=4; mock_focus[2]=7;
+    selector_ticks(16);
+    puts("OK: 16 direct focus choices, hub, dial, busy, delayed, denied, timeout and cancellation");
+}
+
 static void live_navigation(void) {
     /* Physical photo Q slots in the expected on-screen order. */
     static const struct { unsigned category,rows,slots[7]; } cells[]={
@@ -422,12 +709,12 @@ static void live_navigation(void) {
     static const unsigned ypos[]={181,305,428,551};
     static const int color_y[]={256,358,460,562,804,906,1008};
     static const unsigned color_item[]={WB_ITEM,1908,1982,1985,1968,1990,1993};
-    static const unsigned focus[]={AF_AREA,AF_FACE,AF_SUBJECT};
     qtest.enabled=1;
     nav=(struct Navigation){0};
     dials=(struct Dials){.raw={4095,4095,4095,4095}};
     screen.field=0;
     nav_root(HOME);
+    focus_readback();
     page_tests();
     nav_grid();
     grid_edges();
@@ -460,6 +747,14 @@ static void live_navigation(void) {
                     live_report.category_y=210;
                     y-=live_report.category_y;
                 }
+                if(category==2) {
+                    focus_open_test(x,y,row);
+                    if(row==2) check_dial_start(4);
+                    level_tap(56,46);
+                    nav_root(CATEGORY);
+                    assert(nav.category==2 && !editor.hub && (nav.routed&(1u<<slot)));
+                    continue;
+                }
                 if(category==4) {
                     assert(y==color_y[row]);
                     if(row==4) {
@@ -477,11 +772,10 @@ static void live_navigation(void) {
                 depth=2;
                 editor.cursor=editor.first=0;
                 editor.focus_slot=slot;
-                if(category==2 || slot==3) {
-                    unsigned item=category==2?focus[row]:WB_ITEM;
-                    qtest.descriptor=item;
-                    submit(menu_canvas,(struct Menu){49,44,2,item,5});
-                    assert(screen.page==(category==2?FOCUS:WB_PAGE) && nav.covered);
+                if(slot==3) {
+                    qtest.descriptor=WB_ITEM;
+                    submit(menu_canvas,(struct Menu){49,44,2,WB_ITEM,5});
+                    assert(screen.page==WB_PAGE && nav.covered);
                     tap_route(56,46,64,40);
                 } else {
                     unsigned i=0;
@@ -526,6 +820,8 @@ static void live_navigation(void) {
     assert(!live_report.unavailable && !live_report.opening);
     tap_route(84,108,896,181);
     tap_route(915,454,896,305);
+    tap_route(851,514,384,305);
+    tap_route(980,514,384,305);
     for(unsigned k=0;k<2;++k) {
         unsigned i=k?SIZE:FILM,slot=selectors[i].slot;
         qtest.status[slot]=1;

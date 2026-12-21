@@ -106,38 +106,68 @@ static void settings_close(struct SettingsPanel *p) {
     }
 }
 
+/* A setter can return before its getter catches up. On the same parent
+   page recheck at most four times, sixteen idle Q scans apart. Never SET. */
+enum { READBACK_SCANS=64 };
+static int readback_due(uint8_t *scans) {
+    return *scans && !(--*scans&15);
+}
+
 static void settings_poll(void) {
     struct SettingsPanel *p=&live_report.settings;
     struct SettingRows *f=&live_report.fields;
     unsigned req=__atomic_load_n(&p->request,__ATOMIC_ACQUIRE);
-    int parent=screen.page==CATEGORY && !editor.hub && !live_report.shot.modal;
-    int child=screen.page==SETTINGS_PAGE && live_report.shot.modal==SETTINGS_PAGE;
-    /* Q can scan again before the LCD publishes the newly requested page.
-       Do not invalidate the rows or dispatch a write during that handoff. */
-    if(nav.covered && !editor.hub && photo_root() && !live_word(0x28e4fc4) &&
-       ((screen.page==CATEGORY && live_report.shot.modal==SETTINGS_PAGE) ||
-        (screen.page==SETTINGS_PAGE && !live_report.shot.modal))) return;
-    if((!parent && !child) || !nav.covered || !photo_root() || live_word(0x28e4fc4)) {
+    int parent=screen.page==CATEGORY;
+    unsigned modal=live_report.shot.modal;
+    /* A transient LCD handoff is not a menu change. Retain a single
+       request only while the original still-photo Q root owns it. */
+    if((!parent && screen.page!=SETTINGS_PAGE) || (modal && modal!=SETTINGS_PAGE) ||
+       !nav.covered || editor.hub || !in_menu() || !photo_program() ||
+       live_word(0x28e4fc4) || live_word(0x28e76e4)!=1 ||
+       live_word(0x28e76f8)!=10 || live_word(0x28e7700)!=16 ||
+       (req && f->category && f->category!=nav.category)) {
+        live_report.settings_retry=0;
         f->category=0;
         p->request=0;
         return;
     }
-    if(parent && f->category!=nav.category) {
-        p->error=0;
-        if(req && f->category) { p->request=0; return; }
-        settings_category(nav.category);
-        live_refresh();
-    }
-    if(!req) return;
-    if(parent!=(req==SETTINGS_GROUP || req==SETTINGS_FIELD)) { p->request=0; return; }
-    if(req!=SETTINGS_BACK && (screen.held || live_word(0x20f02e0))) {
-        if(++p->wait_scans<8) return;
+    if(parent==(modal==SETTINGS_PAGE)) return; /* Waiting for the next LCD frame. */
+    if(req) live_report.settings_retry=0;
+    if(!photo_root() || (req!=SETTINGS_BACK && (screen.held || live_word(0x20f02e0)))) {
+        if(!req || ++p->wait_scans<32) return;
         ++p->blocked;
         p->error=1;
-        __atomic_store_n(&p->request,0,__ATOMIC_RELEASE);
+        /* Leave the rejected picker on its cached parent. Do not query
+           or write the body while its display or settings are busy. */
+        if(!parent && p->depth==2) {
+            f->wheel=f->offset=0;
+            if(f->direct) f->direct=p->depth=live_report.shot.modal=0;
+            else { p->depth=1; p->count=setting_groups[p->group].count; }
+        }
+        goto done;
+    }
+    if(f->category!=nav.category) {
+        p->error=0;
+        settings_category(nav.category);
+        if(!parent && p->depth==1) settings_load(p);
         live_refresh();
+    }
+    if(!req) {
+        if(p->error && !live_report.menu.target && readback_due(&live_report.settings_retry)) {
+            const struct SettingItem *it=&setting_items[p->item];
+            unsigned v=settings_read(it);
+            if(v<it->count && setting_options[it->first+v].index==p->last_index)
+                live_report.settings_retry=p->error=0;
+            if(!p->error || v!=f->values[p->item]) {
+                if(parent) settings_category(nav.category);
+                else if(p->depth==2) settings_close(p);
+                else settings_load(p);
+                live_refresh();
+            }
+        }
         return;
     }
+    if(parent!=(req==SETTINGS_GROUP || req==SETTINGS_FIELD)) { p->request=0; return; }
     scroll_cancel();
     live_report.menu.focus_page=0;
     p->error=0;
@@ -192,7 +222,8 @@ static void settings_poll(void) {
         if(row!=p->current) {
             if((!opening && !p->enabled[row]) || !settings_parent(it->key) ||
                !settings_allowed(it->key,target) || settings_read(it)!=p->current ||
-               !photo_root() || __atomic_load_n(&p->request,__ATOMIC_ACQUIRE)!=req) {
+               !photo_root() || live_word(0x28e4fc4) || live_word(0x20f02e0) ||
+               f->category!=nav.category || __atomic_load_n(&p->request,__ATOMIC_ACQUIRE)!=req) {
                 p->error=1;
                 ++p->blocked;
             } else {
@@ -203,7 +234,7 @@ static void settings_poll(void) {
                 if(it->key==2417) stock_set_setting(2417,target,0);
                 else stock_param_set(it->key,target);
                 if(photo_root() && settings_read(it)==row) ++p->writes;
-                else { ++p->failures; p->error=1; }
+                else { ++p->failures; p->error=1; live_report.settings_retry=READBACK_SCANS; }
             }
         }
         if(photo_root()) {
@@ -241,7 +272,7 @@ void settings_move(unsigned x,unsigned y,int down) {
         if(x>=1024 || y>=682) return;
         int dx=(int)x-(int)screen.last_x,dy=(int)y-(int)screen.last_y;
         int ax=dx<0?-dx:dx,ay=dy<0?-dy:dy;
-        if(p->gesture==MENU_TAP && (ax>=12 || ay>=12))
+        if(p->gesture==MENU_TAP && (ax>=18 || ay>=18))
             p->gesture=ax>ay?MENU_SWIPE:MENU_SCROLL;
         if(p->gesture==MENU_SCROLL && wheel && inside) {
             int pos=input_clip((int)f->start*WHEEL_STEP-dy,0,(p->count-1)*WHEEL_STEP);

@@ -17,8 +17,11 @@ static unsigned wb_event,wb_point;
 static struct {
     unsigned enabled,descriptor,rows,shown,raw,status[20],cursor,first;
     unsigned readback,point,down,events,registered,edit,stored;
+    unsigned parent_fixture;
     unsigned race,changed,auto_save,deny_save,drop_save;
 } qtest;
+static unsigned mock_focus[3],focus_reads;
+static unsigned focus_writes,focus_deny,focus_drop;
 unsigned stock_profile_active(unsigned movie) {
     assert(!movie);
     return qtest.descriptor==226?qtest.readback:7;
@@ -156,6 +159,17 @@ static struct MockParam *mock_param(unsigned item) {
     return &mock_touch;
 }
 unsigned stock_param_get(unsigned item) {
+    if(qtest.parent_fixture && screen.page==CATEGORY) {
+        assert(photo_root() && !screen.held && !settings_busy);
+        for(unsigned i=0;i<SELECT_COUNT;++i)
+            if(item==selectors[i].key)
+                return item==qtest.descriptor?qtest.readback:selector_code(i,0);
+    }
+    if(focus_count(item)) {
+        assert(photo_root() && !screen.held && !settings_busy);
+        ++focus_reads;
+        return mock_focus[item==AF_AREA?0:item==AF_FACE?1:2];
+    }
     unsigned *v=mock_setting(item);
     if(v) return *v;
     if(item==2193) return mock_adjust.selector;
@@ -180,6 +194,10 @@ unsigned stock_param_get(unsigned item) {
     return mock_param(item)->menu;
 }
 unsigned stock_param_allowed(unsigned item,unsigned index) {
+    if(focus_count(item)) {
+        assert(photo_root() && !screen.held && !settings_busy && focus_row(item,index)!=~0u);
+        return item==focus_deny;
+    }
     if(item==2335 && (screen.page==SETTINGS_PAGE || screen.page==CATEGORY)) return item==mock_settings.deny;
     if(mock_setting(item)) return item==mock_settings.deny;
     if(mock_body_param(item) || mock_iso_param(item)) return mock_adjust_limit(item,index);
@@ -197,6 +215,12 @@ unsigned stock_param_allowed(unsigned item,unsigned index) {
 }
 void stock_param_set(unsigned item,unsigned index) {
     assert(item!=2417);
+    if(focus_count(item)) {
+        assert(photo_root() && !screen.held && !settings_busy && item!=focus_deny);
+        ++focus_writes;
+        if(item!=focus_drop) mock_focus[item==AF_AREA?0:item==AF_FACE?1:2]=index;
+        return;
+    }
     unsigned *v=mock_setting(item);
     if(v) {
         assert(item!=mock_settings.deny);
@@ -400,7 +424,7 @@ unsigned live_word(uintptr_t address) {
         case 0x284997c:return ((const unsigned[]){0,1,1,2})[stock_param_get(2258)];
         case 0x2849980:return stock_param_get(2258)==2?2:1;
         case 0x2849988:return stock_param_get(2261)/2;
-        case 0x2849984:return 1+(stock_param_get(2261)&1);
+        case 0x2849984:return mock_adjust.peak_busy?0:1+(stock_param_get(2261)&1);
         case 0x28495a4:return mock_drive.other;
         case 0x2849900:return mock_drive.speed;
         case 0x24d3870:return mock_drive.ready;
@@ -1213,7 +1237,7 @@ static void white_test(void) {
     /* Track partial rows on both sides of the snap threshold. The
        native cursor must not move until a separate tap is released. */
     contact(1,200,460);
-    for(int d=10;d<=64;++d) {
+    for(int d=18;d<=64;++d) {
         contact(1,200,460-d);
         submit(menu_canvas,list);
         assert((int)w->first*WB_STEP-live_report.wb_offset==d);
@@ -1236,7 +1260,7 @@ static void white_test(void) {
     level_tap(200,117);assert(w->first==4);
     assert(!contact(1,200,190));contact(1,200,550);contact(0,0,0);
     assert(!w->first && !w->target);
-    level_tap(211,358);
+    contact(1,211,358);contact(1,216,372);contact(0,65535,65535);
     white_ticks(6);
     assert(wb_event && (wb_point&65535)==512);
     depth=1;
@@ -1269,11 +1293,30 @@ static void white_test(void) {
     white_ticks(10);
     assert(!w->target && w->applied==2 && w->red==1 && w->blue==-3);
     assert(w->shown_red==1 && w->shown_blue==-3 && wb.applies==2);
+    /* The cursor can reach Manual before the active WB type changes. A
+       timeout must discard the preview and signal that it was not applied. */
+    w->type=0;
     level_tap(660,460);
     assert(w->temperature==9600 && w->target);
+    white_ticks(261);
+    assert(!w->target && !w->edit && w->errors==1 && w->result==2);
+    assert(w->temperature==9500 && w->tint==-1 && wb.applies==2);
+    /* Reopen immediately after the last release scan, without an idle
+       scan at the parent. Reload the profile and clear the old warning. */
+    level_tap(200,185);
+    white_ticks(6);
+    assert(wb_event && w->hold);
+    depth=1;submit(menu_canvas,root);white_ticks(8);
+    assert(!wb_event && !w->hold && !w->active);
+    wb.k=wb.shown_k=9400;
+    w->type=TYPE_K;
+    depth=2;submit(menu_canvas,list);white_ticks(1);
+    assert(w->active==1 && !w->result && w->temperature==9400);
+    level_tap(660,460);
+    assert(w->temperature==9500 && w->target);
     wb.mode=45;
     white_ticks(10);
-    assert(!w->target && w->rejected==1 && w->temperature==9500 && wb.applies==2);
+    assert(!w->target && w->rejected==1 && w->temperature==9400 && wb.applies==2);
     wb.mode=35;
     for(unsigned lang=1;lang<=6;++lang) {
         editor.language=lang;
@@ -1288,7 +1331,26 @@ static void white_test(void) {
     }
     level_tap(200,185);
     depth=1;submit(menu_canvas,root);white_ticks(12);
-    assert(!wb_event && !w->target && w->errors==1);
+    assert(!wb_event && !w->target && w->errors==2);
+    /* Queue Back during the first arrow of a pending Kelvin change.
+       The previous down must be released before Back can be sent. */
+    editor.first=0;editor.cursor=1;editor.focus_slot=3;
+    depth=2;submit(menu_canvas,list);white_ticks(1);
+    level_tap(660,460);
+    white_ticks(6);
+    assert(wb_event && w->hold && w->target);
+    level_tap(56,46);
+    white_ticks(8);
+    assert(!wb_event && w->target==0x200 && !w->edit);
+    white_ticks(6);
+    assert(!w->target && live_report.menu.target==(64u|(40u<<16)));
+    qtest.descriptor=WB_ITEM;
+    qtest.enabled=1;
+    white_ticks(1);
+    assert(qtest.down && qtest.point==(64u|(40u<<16)));
+    depth=1;submit(menu_canvas,root);white_ticks(9);
+    assert(!qtest.down && !live_report.menu.target && wb.applies==2);
+    memset(&qtest,0,sizeof qtest);
     assert(screen.touches==screen.releases && screen.applied==n);
 }
 
@@ -1297,6 +1359,15 @@ static void shooting_tap(struct Menu menu,unsigned x,unsigned y) {
     assert(live_report.shot.command);
     assert(live_switch(Q_LINE) && !live_report.shot.command);
     submit(menu_canvas,menu);
+}
+/* First turn reveals the cursor at the applied row without confirming it. */
+static void check_dial_start(unsigned row) {
+    struct MenuInput *m=&live_report.menu;
+    unsigned confirms=m->confirms;
+    assert(!m->focus_page);
+    live_turn(130,1);
+    command_poll();
+    assert(m->focus_page==screen.page && m->selected==row && m->confirms==confirms);
 }
 static void interval_panel_test(struct Menu drive,struct Menu live) {
     struct IntervalPanel *p=&live_report.interval;
@@ -1480,6 +1551,17 @@ static void shooting_test(void) {
     submit(menu_canvas,root);
     white_ticks(8);
     assert(screen.page==HOME && s->valid && s->ev10==150 && s->timer==2);
+    /* A CH speed selected in DRIVE must still be available to Q. */
+    mock_drive.mode=1;
+    mock_drive.speed=2;
+    white_ticks(8);
+    assert(s->drive==1 && s->drive_slot==1);
+    mock_drive.mode=mock_drive.speed=0;
+    assert(touch_row(1)==~0u && touch_row(4)>=3);
+    mock_timer.active=3;
+    white_ticks(8);
+    assert(s->timer==~0u);
+    mock_timer.active=0;
     wb.mode=36;
     mock_exposure.tv=600; mock_exposure.ae=(500u<<16)|600;
     white_ticks(8);
@@ -1506,9 +1588,18 @@ static void shooting_test(void) {
     shooting_tap(root,620,300);
     assert(screen.page==METER_PAGE && s->error && s->failures==1 && !mock_meter.writes);
     mock_meter.status=0;
-    shooting_tap(root,620,300);
+    level_tap(620,300);
+    output=0; white_ticks(5);
+    assert(s->command && !mock_meter.writes);
+    output=1; white_ticks(1);
+    submit(menu_canvas,root);
+    assert(!s->command && !live_report.shot_wait);
     assert(screen.page==HOME && s->meter==2 && s->commits==1 && !s->error);
     assert(mock_meter.writes==1 && mock_meter.active==1);
+    shooting_tap(root,200,600);
+    check_dial_start(2);
+    shooting_tap(root,75,45);
+    assert(screen.page==HOME && mock_meter.writes==1);
 
     nav.category=2;
     submit(menu_canvas,root);
@@ -1518,8 +1609,10 @@ static void shooting_test(void) {
         live_report.category_y=category_y(2,8)-566;
         shooting_tap(root,700,category_y(2,8)-live_report.category_y);
         assert(screen.page==TOUCH_PAGE);
+        check_dial_start(i);
         shooting_tap(root,200+300*((i+1)%3),340);
         assert(screen.page==CATEGORY && s->touch==touch_mode[i]);
+        assert(touch_row(s->touch)==(i+1)%3);
         assert(mock_touch.active==touch_mode[i] && mock_touch.writes==i+1);
     }
     assert(!shoot_set(TOUCH_KEY,1) && !shoot_set(TOUCH_KEY,4));
@@ -1568,9 +1661,14 @@ static void shooting_test(void) {
     assert(screen.page==DRIVE_PAGE && live_report.drive_pending==DRIVE_OWNED);
     shooting_tap(drive,240,236);
     assert(s->drive==1 && mock_drive.writes==1 && !s->error);
+    check_dial_start(1);
     mock_timer.drop_active=1;
     shooting_tap(drive,750,315);
     assert(s->failures==2 && s->error && undo_snapshots==1);
+    assert(mock_timer.menu==1 && !mock_timer.active && s->timer==2);
+    /* Re-selecting the active drive must not snapshot the failed timer. */
+    shooting_tap(drive,240,236);
+    assert(undo_snapshots==1 && s->timer==2);
     mock_timer.drop_active=0;
     shooting_tap(drive,900,315);
     assert(!s->error && s->timer==0 && mock_timer.active==1);

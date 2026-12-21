@@ -30,17 +30,28 @@ static void drive_icon(uint32_t *p,int x,int y,unsigned index,int selected) {
     } else ink(p,index==3?IMG_D_OPT_0:index==4?IMG_D_WBC_TAG:IMG_D_SCALE_12,
                x-5,y-5,CENTER,selected?ON_ACCENT:WHITE_TEXT);
 }
+static unsigned drive_detail(unsigned mode,unsigned slot) {
+    unsigned base=mode==1?1:mode==3?4:mode==4?6:9;
+    return IMG_D_OPT_0+(mode==1 && live_report.electronic && slot?3:base+slot);
+}
 static void shoot_badges(uint32_t *p) {
     const struct Shooting *s=&live_report.shot;
     meter_icon(p,229,622,s->meter);
     drive_icon(p,377,622,s->drive,0);
     if(s->timer<2) ink(p,shoot_label(25-s->timer),378,659,CENTER,WHITE_TEXT);
+    else if(s->drive_slot<option_count(s->drive))
+        ink(p,drive_detail(s->drive,s->drive_slot),378,659,CENTER,WHITE_TEXT);
+}
+/* One marker per row in the child list, including the fixed first preset. */
+static void overlay_summary(uint32_t *p,int x,int y,unsigned mask,unsigned n) {
+    for(unsigned i=0;i<n;i++)
+        sp_disc(p,x-10-34*(n-1-i),y,10,(mask>>i)&1?0:8,(mask>>i)&1?INK:0xff888888u);
 }
 static void shot_choices(uint32_t *p,int meter) {
     const struct Shooting *s=&live_report.shot;
     int width=meter?232:300,left=meter?48:62;
     unsigned n=meter?4:3;
-    unsigned selected=meter?s->meter:s->touch==1?~0u:s->touch?s->touch-1:0;
+    unsigned selected=meter?s->meter:touch_row(s->touch);
     for(unsigned i=0;i<n;++i) {
         int x=left+width*i+width/2;
         if(selected==i) rect(p,x-62,248,124,100,SELECTION_BG);
@@ -164,21 +175,15 @@ void shooting_dialog(uint32_t *p,unsigned page) {
         }
         unsigned n=option_count(s->drive);
         if(n) {
-            unsigned base=s->drive==1?1:s->drive==3?4:s->drive==4?6:9;
             int w=420/n;
             for(unsigned i=0;i<n;++i) {
                 int x=555+w*i;
-                unsigned id=base+i;
-                int tone=WHITE_TEXT;
-                if(s->drive==1 && live_report.electronic) {
-                    if(!i) tone=DIM_TEXT;
-                    else id=3;
-                }
+                int tone=s->drive==1 && live_report.electronic && !i?DIM_TEXT:WHITE_TEXT;
                 if(i==s->drive_slot) {
                     rect(p,x+4,465,w-8,94,SELECTION_BG);
                     tone=ON_ACCENT;
                 }
-                ink(p,IMG_D_OPT_0+id,x+w/2,512,CENTER,tone);
+                ink(p,drive_detail(s->drive,i),x+w/2,512,CENTER,tone);
             }
         }
         rect(p,555,576,420,1,RULE);
@@ -190,7 +195,10 @@ void shooting_dialog(uint32_t *p,unsigned page) {
         for(unsigned i=0;i<(mix?5u:6u);++i) {
             int y=153+90*i;
             mark(p,shoot_label(mix && i?31+i:18+i),51,y,LEFT);
-            if(i==COMBINED) ink(p,IMG_D_NEXT,744,y,CENTER,DIM_TEXT);
+            if(i==COMBINED) {
+                overlay_summary(p,695,y,live_layers(COMBINED),COMBINED);
+                ink(p,IMG_D_NEXT,744,y,CENTER,DIM_TEXT);
+            }
             overlay_checkbox(p,y,((mix?live_layers(COMBINED):~s->skip)>>i)&1);
         }
     } else shot_choices(p,page==METER_PAGE);

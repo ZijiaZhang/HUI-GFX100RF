@@ -78,19 +78,52 @@ static void adjust_poll(void) {
     int editing=screen.page==ADJUST_PAGE;
     if(screen.page==SETTINGS_PAGE && live_report.fields.direct && a->category==c) return;
     if((!editing && (screen.page!=CATEGORY || editor.hub)) ||
-       (c!=1 && c!=2 && c!=10 && c!=POWER_MENU) || !photo_root()) {
+       (c!=1 && c!=2 && c!=10 && c!=POWER_MENU) || !photo_owner()) {
         a->category=a->request=a->loaded=a->dragging=0;
+        live_report.adjust_wait=0;
         return;
     }
-    if(screen.held || live_word(0x20f02e0) || live_report.menu.target) return;
+    if(req==ADJUST_BACK && editing) {
+        a->request=live_report.adjust_wait=live_report.shot.modal=0;
+        live_refresh();
+        return;
+    }
+    if(screen.held || !photo_root() || live_word(0x20f02e0) || live_report.menu.target) {
+        if(req && ++live_report.adjust_wait>=32) {
+            a->error=a->kind+1;
+            a->request=live_report.adjust_wait=live_report.shot.modal=0;
+            ++a->failed;
+            live_refresh();
+        }
+        return;
+    }
+    live_report.adjust_wait=0;
     if(c!=a->category) {
         a->request=a->error=0;
         if(c==1) a->bank=limits_active();
         adjust_load(a,c);
         return;
     }
-    if(!req) return;
     unsigned k=a->kind;
+    if(!req) {
+        if(!editing && a->error && !live_word(0x28e4fc4) && readback_due(&live_report.adjust_retry)) {
+            unsigned v=adjust_read(k,a->bank);
+            /* The first reload may already have caught up. Peaking also
+               has an active pair distinct from its saved menu index. */
+            int applied=v==live_report.adjust_target;
+            if(applied && (k==BODY_PEAK_COLOR || k==BODY_PEAK_STRENGTH ||
+                           (k==BODY_MF_ASSIST && v==3)))
+                applied=body_peak_active(body_index(BODY_PEAK_COLOR));
+            if(applied && k==BODY_MF_ASSIST && v==1) applied=live_word(0x2849980)<2;
+            if(applied) {
+                live_report.adjust_retry=a->error=0;
+                if(k==BODY_POWER && activity_ready()) stock_reset_power_off();
+            }
+            if(applied || v!=a->values[k]) adjust_load(a,c);
+        }
+        return;
+    }
+    live_report.adjust_retry=0;
     if(req==ADJUST_BACK || k>=ADJUST_COUNT || !(a->loaded&(1u<<k)) ||
        editing!=(req!=ADJUST_OPEN && req<ADJUST_INLINE) || live_word(0x28e4fc4)) goto close;
     if(a->values[k]!=adjust_read(k,a->bank)) goto reject;
@@ -116,9 +149,13 @@ static void adjust_poll(void) {
     if(row==a->values[k]) goto close;
     if(k==ISO_BANK) a->bank=row;
     else {
-        if(!photo_root() || !(k<ISO_BANK?body_commit(k,row):limits_commit(a->bank,k-ISO_MAX,row)))
+        if(!photo_root()) goto reject;
+        if(!(k<ISO_BANK?body_commit(k,row):limits_commit(a->bank,k-ISO_MAX,row)) ||
+           adjust_read(k,a->bank)!=row) {
+            live_report.adjust_retry=READBACK_SCANS;
+            live_report.adjust_target=row;
             goto reject;
-        if(adjust_read(k,a->bank)!=row) goto reject;
+        }
         /* The touch-down restarted the old duration. Apply the newly
            confirmed interval even when coming back from Never. */
         if(k==BODY_POWER && activity_ready()) stock_reset_power_off();
@@ -142,6 +179,8 @@ void adjust_down(void) {
     struct Adjustment *a=&live_report.adjust;
     screen.held=ADJUST_CONTACT;
     a->start=a->preview;
+    if(a->request && screen.last_x<160 && screen.last_y<96)
+        __atomic_store_n(&a->request,0,__ATOMIC_RELEASE);
     a->moved=a->request || !a->count?ADJUST_CANCEL:0;
 }
 static void adjust_select(unsigned row) {
@@ -171,7 +210,7 @@ void adjust_move(unsigned x,unsigned y,int pressed) {
         }
         if(a->moved==ADJUST_RETURN) return;
         int ax=dx<0?-dx:dx,ay=dy<0?-dy:dy;
-        if(a->moved!=ADJUST_DRAG && ax<10 && ay<10) return;
+        if(a->moved!=ADJUST_DRAG && ax<18 && ay<18) return;
         if(a->moved!=ADJUST_DRAG && (!inside || !scale) && dx>135 && ay<90) {
             a->moved=ADJUST_RETURN;
             return;

@@ -34,6 +34,8 @@ def setting_style(key, values):
 def check_options(stock):
     """Match the complete index sequence, including holes and descending options."""
     items = {key: [i for i, *_ in values] for _, _, rows in GROUPS for key, _, _, values in rows}
+    # The Q focus pickers use dedicated icons. Check their readback order as well.
+    items.update({2088: [2, 3, 0, 7], 1701: list(range(5)), 1723: [0, 1, 2, 3, 4, 5, 7]})
     # The three custom AF-C fields are selected indirectly by the active
     # preset. They have per-preset dispatch entries instead of ordinary lists.
     for key, limit in ((2115, 5), (2124, 3), (2133, 3)):

@@ -17,7 +17,31 @@ static unsigned option_name(unsigned i,unsigned j) {
     return j==7?selector_label(SEL_NONE):IMG_D_TAG_3+j;
 }
 
+static void preference_value(uint32_t *p,unsigned action,int x,int y) {
+    const struct Shooting *s=&live_report.shot;
+    const struct Selector *sel=&live_report.selector;
+    unsigned base=gfx_english()?IMG_D_CURRENT_0_0:IMG_D_CURRENT_1_0;
+    unsigned id=IMG_D_DASH,touch=touch_row(s->touch);
+    if(action==PREF_OVERLAYS) {
+        overlay_summary(p,x,y,~s->skip,COMBINED+1);
+        return;
+    }
+    if(action==PREF_PROFILE) {
+        if(sel->category==11 && sel->parent[CUSTOM]<8)
+            id=base+15+sel->parent[CUSTOM];
+    } else if(action==PREF_LEVEL) id=base+13+!!live_report.spirit.custom;
+    else if(action==PREF_METER && s->meter<4) id=base+s->meter;
+    else if(action==PREF_DRIVE && s->drive<6) id=base+4+s->drive;
+    else if(action==PREF_TOUCH && touch<3) id=base+10+touch;
+    ink(p,id,x,y,RIGHT,DIM_TEXT);
+}
+
 static void selector_value(uint32_t *p,int x,int y,unsigned category,unsigned title) {
+    if(category==2) {
+        unsigned group=title-menu_starts[1];
+        if(group<3) focus_value(p,group,x,y,RIGHT);
+        return;
+    }
     if(category==COLOR_MENU && title==menu_starts[COLOR_MENU-1]) {
         const struct White *w=&live_report.white;
         unsigned row=white_row(w->type);
@@ -89,6 +113,7 @@ static void selector_rows(uint32_t *p,const struct Selector *s,unsigned n) {
         int selected=j==s->prior;
         int tone=selected?ON_ACCENT:s->allowed&(1u<<j)?WHITE_TEXT:GRAY_0+6;
         if(selected) rect(p,66,y-LIST_STEP/2,892,LIST_STEP,SELECTION_BG);
+        if(j==s->preview && (s->waiting || s->target)) rect(p,68,y-27,5,54,ORANGE);
         film_icon(p,129,y,j,tone);
         ink(p,option_name(i,j),193,y,LEFT,tone);
     }
@@ -105,6 +130,7 @@ static void selector_tiles(uint32_t *p,const struct Selector *s,unsigned n) {
         int tone=on?ON_ACCENT:ok?WHITE_TEXT:GRAY_0+6;
         uint32_t line=ok?INK:0xff565656u;
         if(on) rect(p,x-62,y-50,124,100,SELECTION_BG);
+        if(j==s->preview && (s->waiting || s->target)) rect(p,x-34,y+56,68,4,ORANGE);
         if(j<7) {
             sp_disc(p,x,y-16,16,13,line);
             for(int k=0;k<25;++k) {
